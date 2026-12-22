@@ -1,0 +1,6 @@
+{
+  "name": "Tiny Aster Studio",
+  "description": "Estudio interactivo para desarrollar, probar y exportar videojuegos 2D con el motor ECS determinista Tiny Aster (ArcadeGames).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
