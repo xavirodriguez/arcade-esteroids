@@ -22,6 +22,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { CodeView } from './components/CodeView';
 import { AudioView } from './components/AudioView';
 import { ArchitectureView } from './components/ArchitectureView';
+import { AsteroidsHost } from './hosts/AsteroidsHost';
 
 const DEFAULT_SEEDS: Record<GameId, number> = {
   shogun: 1600,
@@ -108,6 +109,11 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [portableActive, setPortableActive] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('portable') === '1' || params.get('game') === 'asteroids-ecs';
+  });
 
   const [configByGame, setConfigByGame] = useState<Record<GameId, Record<string, number>>>(() =>
     buildInitialConfigs(),
@@ -127,10 +133,14 @@ export default function App() {
       new URLSearchParams(window.location.search).get('autostart') === '1',
   );
 
-  // Sync active game controller whenever game changes
+  // Sync active game controller whenever game changes (skipped while portable ECS host is active)
   useEffect(() => {
     const prev = controllerRef.current;
-    if (prev) prev.dispose();
+    if (prev) {
+      prev.dispose();
+      controllerRef.current = null;
+    }
+    if (portableActive) return;
 
     const params = new URLSearchParams(window.location.search);
     const stageParam = Number(params.get('stage'));
@@ -165,7 +175,7 @@ export default function App() {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGame]);
+  }, [activeGame, portableActive]);
 
   // Poll HUD snapshot at low frequency (10 Hz) to keep React decoupled from 60fps canvas loop
   useEffect(() => {
@@ -207,7 +217,7 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       const isFormField =
         target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
-      if (isFormField || activeView !== 'studio') return;
+      if (isFormField || activeView !== 'studio' || portableActive) return;
 
       const ctrl = controllerRef.current;
       if (!ctrl) return;
@@ -268,7 +278,7 @@ export default function App() {
       window.removeEventListener('blur', clearAll);
       document.removeEventListener('visibilitychange', clearAll);
     };
-  }, [activeView]);
+  }, [activeView, portableActive]);
 
   const syncHudNow = useCallback(() => {
     const ctrl = controllerRef.current;
@@ -416,10 +426,21 @@ export default function App() {
         <StudioSidebar
           activeView={activeView}
           activeGame={activeGame}
-          onSelectView={setActiveView}
-          onSelectGame={setActiveGame}
+          onSelectView={(view) => {
+            setPortableActive(false);
+            setActiveView(view);
+          }}
+          onSelectGame={(game) => {
+            setPortableActive(false);
+            setActiveGame(game);
+          }}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
+          portableActive={portableActive}
+          onOpenPortable={() => {
+            setPortableActive(true);
+            setActiveView('studio');
+          }}
         />
       )}
 
@@ -435,9 +456,14 @@ export default function App() {
           onRestart={handleRestart}
           onToggleMute={handleToggleMute}
           onToggleFullscreen={() => setFullscreen((f) => !f)}
+          portableTitle={portableActive && activeView === 'studio' ? 'Asteroids ECS' : undefined}
         />
 
-        {activeView === 'studio' && (
+        {activeView === 'studio' && portableActive && (
+          <AsteroidsHost muted={muted} onToggleMute={handleToggleMute} />
+        )}
+
+        {activeView === 'studio' && !portableActive && (
           <main className="flex min-h-0 flex-1 flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
             <GameViewport
               gameId={activeGame}

@@ -26,6 +26,7 @@ interface TopBarProps {
   onRestart: () => void;
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
+  portableTitle?: string;
 }
 
 const VIEW_LABELS: Record<StudioView, string> = {
@@ -46,6 +47,7 @@ export function TopBar({
   onRestart,
   onToggleMute,
   onToggleFullscreen,
+  portableTitle,
 }: TopBarProps) {
   const game = GAME_TEMPLATES[activeGame];
 
@@ -68,13 +70,17 @@ export function TopBar({
             /
           </span>
           <h1 className="font-display text-base font-semibold text-[#F0F3F7] truncate">
-            {activeView === 'studio' ? game.name : activeView === 'code' ? `Plantilla ${game.name}` : VIEW_LABELS[activeView]}
+            {activeView === 'studio'
+              ? (portableTitle ?? game.name)
+              : activeView === 'code'
+                ? `Plantilla ${game.name}`
+                : VIEW_LABELS[activeView]}
           </h1>
         </div>
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {activeView === 'studio' && (
+        {activeView === 'studio' && !portableTitle && (
           <>
             <button
               type="button"
@@ -107,16 +113,18 @@ export function TopBar({
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
-
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              aria-label={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-              className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#2A3240] text-[#B5BEC9] hover:bg-[#1E2530] hover:text-[#F0F3F7] transition-colors shrink-0"
-            >
-              {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            </button>
           </>
+        )}
+
+        {activeView === 'studio' && (
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            aria-label={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#2A3240] text-[#B5BEC9] hover:bg-[#1E2530] hover:text-[#F0F3F7] transition-colors shrink-0"
+          >
+            {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          </button>
         )}
 
         <button

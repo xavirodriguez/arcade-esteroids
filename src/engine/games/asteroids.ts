@@ -49,6 +49,13 @@ import {
   type JuiceEventPayload,
 } from '../juiceChannel';
 import { VfxEngine } from '../vfxEngine';
+import {
+  AsteroidsFxBuffers,
+  computeBossTelegraph,
+  computeDynamicCamera,
+  computeGhostHp,
+  variantDecalKind,
+} from './asteroidsFx';
 import { renderAsteroidsScene, type AsteroidsRenderActor } from './asteroidsRenderer';
 
 const META = GAME_TEMPLATES.asteroids;
@@ -143,9 +150,11 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
 
   // Pooled deterministic VFX bound to typed EventBus JuiceEvent channel (rollback safe)
   const vfx = new VfxEngine(initialSeed ^ 0x6a09e667);
+  const fx = new AsteroidsFxBuffers();
   let unbindJuice: (() => void) | null = null;
   let shipClip = createClipAnimator('idle');
   let juiceTestSeq = 1;
+  let ghostTimer = 0;
 
   // Level & tactical state
   let levelId = Math.max(1, Math.min(10, Math.round(config.startLevel ?? 1)));
@@ -320,6 +329,8 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
     bannerText = `SECTOR ${lvl.id} · ${lvl.name.toUpperCase()}`;
     bannerSub = `${lvl.unlockLabel} — ${lvl.unlockHint}`;
     bannerTimer = 3.2;
+    fx.bossGhostHp = lvl.bossHp ?? 0;
+    fx.triggerSectorSweep();
 
     const meta = getMeta();
     if (meta) {
@@ -370,6 +381,8 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
     world.setResource('ScreenConfig', { width: META.worldWidth, height: META.worldHeight });
     world.setResource('GameConfig', { ...config });
     vfx.reset();
+    fx.reset();
+    ghostTimer = 0;
 
     levelId = Math.max(1, Math.min(10, Math.round(config.startLevel ?? 1)));
     lastStartLevelCfg = levelId;
@@ -422,6 +435,8 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
     if (!t || !v) return;
 
     meta.fireCooldown = tripleTimer > 0 ? 0.14 : 0.15;
+    fx.muzzleFlash = 1;
+    fx.shipRecoil = 1;
     heat = Math.min(100, heat + (tripleTimer > 0 ? 11 : 7.5));
     if (heat >= 100) {
       overheated = true;
@@ -494,6 +509,22 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
     asteroidExtras.delete(a);
 
     const theme = activeTheme();
+    const decalColor =
+      ext.variant === 'crystal'
+        ? theme.crystalColor
+        : ext.variant === 'volatile'
+          ? theme.volatileColor
+          : theme.organic
+            ? theme.secondary
+            : theme.accent;
+    fx.pushDecal(
+      x,
+      y,
+      tier >= 3 ? 34 : tier === 2 ? 22 : 14,
+      decalColor,
+      variantDecalKind(ext.variant, theme.organic),
+      a + meta.tick,
+    );
     const energyBonus = ext.variant === 'crystal' ? 22 : ext.variant === 'metal' ? 14 : 7;
     registerKill(meta, asteroidPoints(tier) + (ext.variant === 'rock' ? 0 : 30), x, y, energyBonus);
 
@@ -599,6 +630,7 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
   function stepSimulation(rawDt: number): void {
     const rawClamped = Math.min(rawDt, 0.05);
     vfx.update(rawClamped);
+    fx.update(rawClamped);
 
     const dt = rawClamped * (config.timeScale ?? 1);
     const meta = getMeta();
@@ -725,10 +757,38 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
         }
 
         trailTimer -= rawClamped;
-        if (dashTimer > 0 && trailTimer <= 0) {
-          trailTimer = 0.03;
-          vfx.trail(shipT.x, shipT.y, theme.secondary, 13, 0.24, shipT.rotation);
+        if ((thrusting || dashTimer > 0) && trailTimer <= 0) {
+          trailTimer = dashTimer > 0 ? 0.018 : 0.028;
+          const tailX = shipT.x - Math.cos(shipT.rotation) * 14;
+          const tailY = shipT.y - Math.sin(shipT.rotation) * 14;
+          fx.pushTrailPoint(
+            tailX,
+            tailY,
+            shipT.rotation,
+            dashTimer > 0 ? theme.secondary : theme.thrusterColor,
+            dashTimer > 0 ? 7.5 : 4.8,
+            dashTimer > 0 ? 0.42 : 0.28,
+          );
+          if (dashTimer > 0) {
+            vfx.trail(shipT.x, shipT.y, theme.secondary, 13, 0.24, shipT.rotation);
+          }
         }
+        ghostTimer -= rawClamped;
+        if (dashTimer > 0 && ghostTimer <= 0) {
+          ghostTimer = 0.042;
+          fx.pushDashGhost(shipT.x, shipT.y, shipT.rotation, theme.secondary);
+        }
+        // Diegetic hull smoke wisps on critical low lives (#17)
+        if (meta.lives <= 1 && meta.tick % 9 === 0) {
+          vfx.burst(shipT.x, shipT.y, theme.organic ? theme.secondary : '#94A3B8', 1, {
+            kind: 'smoke',
+            speedMin: 10,
+            speedMax: 34,
+            maxAge: 0.65,
+          });
+        }
+        const liveSpeedRatio = Math.min(1, Math.hypot(shipV.vx, shipV.vy) / 380);
+        fx.camera = computeDynamicCamera(fx.camera, shipV.vx, shipV.vy, liveSpeedRatio, dashTimer > 0, Boolean(boss), rawClamped);
       }
     }
 
@@ -745,6 +805,12 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
       }
       bt.x = wrapCoord(bt.x + bv.vx * dt, META.worldWidth, 8);
       bt.y = wrapCoord(bt.y + bv.vy * dt, META.worldHeight, 8);
+      fx.pushBulletTrail(
+        bt.x,
+        bt.y,
+        bd.owner === 'enemy' ? theme.enemyColor : theme.laserColor,
+        bd.owner,
+      );
     }
 
     // Update asteroids
@@ -827,6 +893,7 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
         if (boss.x < 100 || boss.x > META.worldWidth - 100) boss.vx = -boss.vx;
         boss.y = 158 + Math.sin(boss.phase * 1.4) * 20;
         boss.fireTimer -= dt;
+        fx.bossGhostHp = computeGhostHp(fx.bossGhostHp, boss.hp, boss.maxHp, rawClamped);
         if (boss.fireTimer <= 0 && shipT) {
           boss.fireTimer = levelId === 10 ? 1.55 : 2.1;
           const aim = Math.atan2(shipT.y - boss.y, shipT.x - boss.x);
@@ -876,6 +943,7 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
             u.hp -= 1;
             if (u.hp <= 0) {
               ufos.splice(i, 1);
+              fx.pushDecal(u.x, u.y, 28, theme.enemyColor, theme.organic ? 'ink' : 'scorch', meta.tick + i);
               registerKill(meta, 220, u.x, u.y, 18);
               emitJuice('explosion_large', u.x, u.y, { label: 'OVNI +220', scale: 0.95 });
               eventBus.emit('PlaySFX', { name: 'explosion' });
@@ -899,6 +967,7 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
             const by = boss.y;
             const bname = boss.name;
             boss = null;
+            fx.pushDecal(bx, by, 72, theme.enemyColor, theme.organic ? 'ink' : 'boss', meta.tick + 77);
             registerKill(meta, levelId === 10 ? 1500 : 800, bx, by, 60);
             emitJuice('boss_defeat', bx, by, { label: `${bname.toUpperCase()} DESTRUIDO`, scale: 1.25 });
             eventBus.emit('PlaySFX', { name: 'victory' });
@@ -1048,6 +1117,7 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
         stepSimulation(1 / 60);
       } else {
         vfx.update(1 / 60);
+        fx.update(1 / 60);
       }
 
       const meta = getMeta();
@@ -1073,6 +1143,7 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
         if (!ad || !at || !ag) continue;
         const ext = asteroidExtras.get(a);
         asteroids.push({
+          id: a,
           x: at.x,
           y: at.y,
           rotation: at.rotation,
@@ -1093,6 +1164,11 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
         bullets.push({ x: bt.x, y: bt.y, rotation: bt.rotation, radius: 3.5, owner: bd.owner });
       }
 
+      const turnDir =
+        (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) -
+        (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
+      const bossAimAngle = boss && shipT ? Math.atan2(shipT.y - boss.y, shipT.x - boss.x) : Math.PI * 0.5;
+
       renderAsteroidsScene(ctx, {
         width: META.worldWidth,
         height: META.worldHeight,
@@ -1111,6 +1187,9 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
         shipDashTimer: dashTimer,
         shipShieldTimer: shieldTimer,
         shipSpeedRatio: speedRatio,
+        shipTurnDir: turnDir,
+        shipRecoil: fx.shipRecoil,
+        muzzleFlash: fx.muzzleFlash,
         heat,
         overheated,
         energy,
@@ -1124,13 +1203,38 @@ export function createAsteroidsGame(initialSeed = 4201, initialConfig?: Record<s
         solarPulseAlpha,
         asteroids,
         bullets,
-        ufos: ufos.map((u) => ({ x: u.x, y: u.y, rotation: 0, radius: u.radius, hp: u.hp })),
+        ufos: ufos.map((u) => ({
+          x: u.x,
+          y: u.y,
+          rotation: 0,
+          radius: u.radius,
+          hp: u.hp,
+          fireTelegraph: computeBossTelegraph(u.fireTimer, 0.55),
+        })),
         mines: mines.map((m) => ({ x: m.x, y: m.y, rotation: m.phase, radius: m.radius })),
         powerups: powerups.map((p) => ({ x: p.x, y: p.y, rotation: 0, radius: 10, kind: p.kind })),
         boss: boss
-          ? { name: boss.name, x: boss.x, y: boss.y, rotation: 0, radius: boss.radius, hp: boss.hp, maxHp: boss.maxHp }
+          ? {
+              name: boss.name,
+              x: boss.x,
+              y: boss.y,
+              rotation: 0,
+              radius: boss.radius,
+              hp: boss.hp,
+              maxHp: boss.maxHp,
+              ghostHp: fx.bossGhostHp,
+              telegraph: computeBossTelegraph(boss.fireTimer, 0.65),
+              aimAngle: bossAimAngle,
+            }
           : null,
         shipClipFrame: shipClip.frame,
+        decals: fx.decals,
+        shipTrail: fx.shipTrail,
+        dashGhosts: fx.dashGhosts,
+        bulletTrails: fx.bulletTrails,
+        camera: fx.camera,
+        transitionTimer: fx.transitionTimer,
+        transitionDuration: fx.transitionDuration,
       });
 
       vfx.renderWorldEffects(ctx);

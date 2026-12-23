@@ -4,12 +4,14 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
-    "types": ["vite/client"],
+    "types": ["vite/client", "jest"],
     "lib": [
       "ES2022",
       "DOM",
       "DOM.Iterable"
     ],
+    "strict": true,
+    "strictPropertyInitialization": false,
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "isolatedModules": true,
@@ -21,7 +23,13 @@
         "./*"
       ],
       "@tiny-aster/core": [
-        "./src/engine/tinyAsterRuntime.ts"
+        "./vendor/tiny-aster/core/src/index.ts"
+      ],
+      "@tiny-aster/core/internal": [
+        "./vendor/tiny-aster/core/src/internal.ts"
+      ],
+      "@tiny-aster/gameplay-kit": [
+        "./vendor/tiny-aster/gameplay-kit/src/index.ts"
       ],
       "@tiny-aster/renderer-canvas": [
         "./vendor/tiny-aster/renderer-canvas/src/index.ts"
@@ -30,5 +38,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "vendor"]
+  "exclude": ["dist", "vendor", "reference"]
 }

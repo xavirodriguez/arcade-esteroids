@@ -37,7 +37,9 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
-        '@tiny-aster/core': path.resolve(__dirname, 'src/engine/tinyAsterRuntime.ts'),
+        '@tiny-aster/core/internal': path.resolve(__dirname, 'vendor/tiny-aster/core/src/internal.ts'),
+        '@tiny-aster/core': path.resolve(__dirname, 'vendor/tiny-aster/core/src/index.ts'),
+        '@tiny-aster/gameplay-kit': path.resolve(__dirname, 'vendor/tiny-aster/gameplay-kit/src/index.ts'),
         '@tiny-aster/renderer-canvas': path.resolve(__dirname, 'vendor/tiny-aster/renderer-canvas/src/index.ts'),
       },
     },

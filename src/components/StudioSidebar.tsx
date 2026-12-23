@@ -40,6 +40,8 @@ interface StudioSidebarProps {
   onSelectGame: (game: GameId) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  portableActive?: boolean;
+  onOpenPortable?: () => void;
 }
 
 const GAME_ICONS: Record<GameId, typeof Crosshair> = {
@@ -77,6 +79,8 @@ export function StudioSidebar({
   onSelectGame,
   mobileOpen,
   onCloseMobile,
+  portableActive = false,
+  onOpenPortable,
 }: StudioSidebarProps) {
   const [query, setQuery] = useState('');
 
@@ -205,6 +209,36 @@ export function StudioSidebar({
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
+        {onOpenPortable && (
+          <div className="space-y-0.5">
+            <p className="px-2.5 pb-1 text-[11px] font-medium text-[#38BDF8]">
+              Juegos portátiles (ECS)
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenPortable();
+                onCloseMobile();
+              }}
+              className={`flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors ${
+                portableActive
+                  ? 'bg-[#172536] text-[#F0F3F7] ring-1 ring-[#38BDF8]/40'
+                  : 'text-[#A0AABB] hover:bg-[#1A202A] hover:text-[#F0F3F7]'
+              }`}
+            >
+              <Rocket className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium leading-tight truncate">
+                  Asteroids ECS
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#7C8696] leading-snug truncate">
+                  10 sectores · BaseGame + Jest
+                </div>
+              </div>
+            </button>
+          </div>
+        )}
+
         {filteredStudio.length > 0 && (
           <div className="space-y-0.5">
             <p className="px-2.5 pb-1 text-[11px] font-medium text-[#7C8696]">

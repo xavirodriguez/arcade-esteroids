@@ -12,7 +12,6 @@ import {
   createTransform,
   createVelocity,
   drawParticles,
-  drawSubtleArenaGrid,
   makeSnapshotRecord,
   restoreWorldFromSnapshot,
   spawnParticles,
@@ -34,6 +33,13 @@ import {
   buildThemePackFromGameProfile,
   type JuiceEventPayload,
 } from '../juiceChannel';
+import { BreakoutFxBuffers } from './breakoutFx';
+import {
+  renderBreakoutScene,
+  type BreakoutRenderBall,
+  type BreakoutRenderBrick,
+  type BreakoutRenderPowerUp,
+} from './breakoutRenderer';
 
 const META = GAME_TEMPLATES.breakout;
 const BEST_KEY = 'tiny-aster-best-breakout';
@@ -51,6 +57,7 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
   let pointerX: number | null = null;
   const keys = new Set<string>();
   const vfx = new VfxEngine(initialSeed ^ 0x1b873593);
+  const fx = new BreakoutFxBuffers();
   const vfxProfile = VFX_PROFILES.breakout;
   const gameTheme = buildThemePackFromGameProfile('breakout');
   let unbindJuice: (() => void) | null = null;
@@ -133,6 +140,7 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
       theme: gameTheme,
     }));
     vfx.reset();
+    fx.reset();
     world.setResource('ScreenConfig', { width: META.worldWidth, height: META.worldHeight });
     world.setResource('GameConfig', { ...config });
 
@@ -190,6 +198,7 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
     meta.tick += 1;
     meta.elapsed += dt;
     vfx.update(Math.min(rawDt, 0.05));
+    fx.update(Math.min(rawDt, 0.05));
     meta.shake = Math.max(0, meta.shake - rawDt * 3);
     if (meta.bonusTimer > 0) meta.bonusTimer = Math.max(0, meta.bonusTimer - dt);
 
@@ -236,6 +245,7 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
       if (pt && pb && Math.abs(pwt.x - pt.x) < halfW + 14 && Math.abs(pwt.y - pt.y) < 16) {
         world.removeEntity(p);
         eventBus.emit('PlaySFX', { name: 'powerup' });
+        fx.pushRipple(pwt.x, pwt.y, pwd.kind === 'multiball' ? '#38BDF8' : pwd.kind === 'wide' ? '#F59E0B' : '#10B981', 165);
         emitJuice('powerup', pwt.x, pwt.y, {
           entityId: p,
           label: pwd.kind === 'multiball' ? 'MULTIBOLA' : pwd.kind === 'wide' ? 'PALETA+' : '+1 VIDA',
@@ -273,7 +283,7 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
       }
 
       bd.trail.push({ x: bt.x, y: bt.y });
-      if (bd.trail.length > 7) bd.trail.shift();
+      if (bd.trail.length > 12) bd.trail.shift();
 
       bt.x += bv.vx * dt;
       bt.y += bv.vy * dt;
@@ -281,15 +291,21 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
       if (bt.x - bg.radius < 10) {
         bt.x = 10 + bg.radius;
         bv.vx = Math.abs(bv.vx);
+        fx.squashBall(b, Math.PI * 0.5);
+        fx.pushBounceRing(10, bt.y, 0, '#38BDF8', 22);
         eventBus.emit('PlaySFX', { name: 'bounce' });
       } else if (bt.x + bg.radius > META.worldWidth - 10) {
         bt.x = META.worldWidth - 10 - bg.radius;
         bv.vx = -Math.abs(bv.vx);
+        fx.squashBall(b, Math.PI * 0.5);
+        fx.pushBounceRing(META.worldWidth - 10, bt.y, Math.PI, '#38BDF8', 22);
         eventBus.emit('PlaySFX', { name: 'bounce' });
       }
       if (bt.y - bg.radius < 10) {
         bt.y = 10 + bg.radius;
         bv.vy = Math.abs(bv.vy);
+        fx.squashBall(b, 0);
+        fx.pushBounceRing(bt.x, 10, Math.PI * 0.5, '#38BDF8', 22);
         eventBus.emit('PlaySFX', { name: 'bounce' });
       }
 
@@ -304,6 +320,9 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
           bv.vy = next.vy;
           bt.y = pt.y - pb.height / 2 - bg.radius - 1;
           meta.combo = 0;
+          fx.paddleSquash = 1;
+          fx.squashBall(b, 0);
+          fx.pushBounceRing(bt.x, pt.y - pb.height / 2, -Math.PI * 0.5, meta.bonusTimer > 0 ? '#F59E0B' : '#38BDF8', 28);
           spawnParticles(world, bt.x, bt.y, '#38BDF8', 5, 40, 120, 0.25);
           eventBus.emit('PlaySFX', { name: 'bounce' });
         }
@@ -335,8 +354,13 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
 
           life.hp -= 1;
           life.flashTimer = 0.08;
+          fx.squashBall(b, Math.atan2(hit.ny, hit.nx) + Math.PI * 0.5);
+          fx.pushBounceRing(bt.x, bt.y, Math.atan2(hit.ny, hit.nx), role.color, 26);
           if (life.hp <= 0) {
             world.removeEntity(br);
+            fx.spawnBrickShards(brt.x, brt.y, brb.width, brb.height, role.color, br + meta.tick);
+            fx.pushRipple(brt.x, brt.y, role.color, 138);
+            fx.pushDecal(brt.x, brt.y, role.color, 34);
             if (!attract) {
               meta.combo += 1;
               meta.score += computeBrickScore(brd.row, brd.totalRows, meta.combo);
@@ -393,6 +417,8 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
       meta.score += 300;
       saveBestScore(meta.score);
       buildBricks(meta.wave);
+      fx.triggerWaveReveal();
+      fx.pushRipple(META.worldWidth * 0.5, META.worldHeight * 0.36, '#38BDF8', 290);
       emitJuice('level_clear', META.worldWidth * 0.5, META.worldHeight * 0.36, {
         label: `OLEADA ${meta.wave}`,
         scale: 1.2,
@@ -478,7 +504,10 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
     },
     renderFrame(ctx: CanvasRenderingContext2D) {
       if (state === 'playing' || state === 'title') stepSimulation(1 / 60);
-      else vfx.update(1 / 60);
+      else {
+        vfx.update(1 / 60);
+        fx.update(1 / 60);
+      }
       const meta = getMeta();
       const shake = vfx.getShakeOffset();
 
@@ -487,72 +516,76 @@ export function createBreakoutGame(initialSeed = 2026, initialConfig?: Record<st
         ctx.translate(shake.x, shake.y);
       }
 
-      drawSubtleArenaGrid(ctx, META.worldWidth, META.worldHeight, META.accent);
-
-      // Bricks
+      const bricks: BreakoutRenderBrick[] = [];
       for (const br of world.query('BrickData', 'Transform', 'BoxGeom', 'Life', 'Role')) {
         const t = world.getMutableComponent(br, 'Transform');
         const b = world.getMutableComponent(br, 'BoxGeom');
+        const d = world.getMutableComponent(br, 'BrickData');
         const r = world.getMutableComponent(br, 'Role');
         const l = world.getMutableComponent(br, 'Life');
-        if (!t || !b || !r || !l) continue;
-        ctx.fillStyle = l.flashTimer > 0 ? '#FFFFFF' : r.color;
-        ctx.beginPath();
-        ctx.roundRect(t.x - b.width / 2, t.y - b.height / 2, b.width, b.height, 4);
-        ctx.fill();
-        if (l.hp > 1) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
+        if (!t || !b || !d || !r || !l) continue;
+        bricks.push({
+          id: br,
+          x: t.x,
+          y: t.y,
+          w: b.width,
+          h: b.height,
+          row: d.row,
+          col: d.col,
+          hp: l.hp,
+          maxHp: l.maxHp,
+          color: r.color,
+          flashTimer: l.flashTimer,
+        });
       }
 
-      // Powerups
+      const powerUps: BreakoutRenderPowerUp[] = [];
       for (const p of world.query('PowerUpData', 'Transform', 'BoxGeom', 'Role')) {
         const t = world.getMutableComponent(p, 'Transform');
         const b = world.getMutableComponent(p, 'BoxGeom');
         const r = world.getMutableComponent(p, 'Role');
         const d = world.getMutableComponent(p, 'PowerUpData');
         if (!t || !b || !r || !d) continue;
-        ctx.fillStyle = r.color;
-        ctx.beginPath();
-        ctx.roundRect(t.x - b.width / 2, t.y - b.height / 2, b.width, b.height, 7);
-        ctx.fill();
-        ctx.fillStyle = '#0E1116';
-        ctx.font = '700 9px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(d.kind === 'multiball' ? 'x2' : d.kind === 'wide' ? '++' : '+1', t.x, t.y + 0.5);
+        powerUps.push({ x: t.x, y: t.y, w: b.width, h: b.height, kind: d.kind, color: r.color });
       }
 
-      // Paddle
       const pt = world.getMutableComponent(paddleEntity, 'Transform');
       const pb = world.getMutableComponent(paddleEntity, 'BoxGeom');
-      if (pt && pb) {
-        ctx.fillStyle = meta && meta.bonusTimer > 0 ? '#F59E0B' : '#38BDF8';
-        ctx.beginPath();
-        ctx.roundRect(pt.x - pb.width / 2, pt.y - pb.height / 2, pb.width, pb.height, 5);
-        ctx.fill();
-      }
 
-      // Balls
-      for (const b of world.query('BallData', 'Transform', 'CircleGeom')) {
+      const balls: BreakoutRenderBall[] = [];
+      for (const b of world.query('BallData', 'Transform', 'Velocity', 'CircleGeom')) {
         const bd = world.getComponent(b, 'BallData');
         const bt = world.getComponent(b, 'Transform');
+        const bv = world.getComponent(b, 'Velocity');
         const bg = world.getComponent(b, 'CircleGeom');
-        if (!bd || !bt || !bg) continue;
-        for (let i = 0; i < bd.trail.length; i++) {
-          const p = bd.trail[i];
-          ctx.fillStyle = `rgba(248, 250, 252, ${((i + 1) / bd.trail.length) * 0.22})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, bg.radius * 0.72, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#F8FAFC';
-        ctx.beginPath();
-        ctx.arc(bt.x, bt.y, bg.radius, 0, Math.PI * 2);
-        ctx.fill();
+        if (!bd || !bt || !bv || !bg) continue;
+        balls.push({
+          id: b,
+          x: bt.x,
+          y: bt.y,
+          radius: bg.radius,
+          vx: bv.vx,
+          vy: bv.vy,
+          stuck: bd.stuck,
+          trail: bd.trail,
+        });
       }
+
+      renderBreakoutScene(ctx, {
+        width: META.worldWidth,
+        height: META.worldHeight,
+        elapsed: meta?.elapsed ?? 0,
+        wave: meta?.wave ?? 1,
+        combo: meta?.combo ?? 0,
+        bonusTimer: meta?.bonusTimer ?? 0,
+        isTitle: state === 'title',
+        isPlaying: state === 'playing',
+        paddle: pt && pb ? { x: pt.x, y: pt.y, w: pb.width, h: pb.height } : null,
+        bricks,
+        powerUps,
+        balls,
+        fx,
+      });
 
       drawParticles(world, ctx);
       vfx.renderAmbient(ctx, META.worldWidth, META.worldHeight, vfxProfile);

@@ -1,0 +1,68 @@
+{
+  "arena": {
+    "width": 800,
+    "height": 540,
+    "padding": 24
+  },
+  "player": {
+    "radius": 14,
+    "thrust": 280,
+    "rotationSpeed": 4.2,
+    "friction": 0.72,
+    "maxSpeed": 420,
+    "brakeDrag": 3.2,
+    "fireCooldown": 0.16,
+    "bulletSpeed": 520,
+    "bulletTtl": 1.15,
+    "bulletRadius": 3,
+    "maxBullets": 8,
+    "startingLives": 3,
+    "invulnerableDuration": 2.2,
+    "shieldMax": 100,
+    "shieldDrainPerSec": 36,
+    "shieldRegenPerSec": 12,
+    "hyperspaceCooldown": 3.5,
+    "comboWindow": 3.2
+  },
+  "asteroids": {
+    "largeRadius": 38,
+    "mediumRadius": 22,
+    "smallRadius": 12,
+    "largeSpeed": 58,
+    "mediumSpeed": 95,
+    "smallSpeed": 142,
+    "largeScore": 100,
+    "mediumScore": 150,
+    "smallScore": 250,
+    "safeSpawnDistance": 135,
+    "shardDropChance": 0.32,
+    "shardTtl": 7.5,
+    "shardRadius": 9,
+    "shardScore": 120,
+    "shardShieldGain": 28
+  },
+  "saucer": {
+    "radius": 16,
+    "speed": 98,
+    "score": 500,
+    "bulletSpeed": 250,
+    "bulletTtl": 2.2,
+    "bulletRadius": 4
+  },
+  "waves": {
+    "waveClearDelay": 1.6,
+    "maxLevels": 10,
+    "levels": [
+      { "level": 1, "name": "Cinturón Exterior", "largeCount": 4, "speedScale": 1.0, "saucerInterval": 0, "saucerFireRate": 0, "biome": "deep-indigo" },
+      { "level": 2, "name": "Órbita de Ceniza", "largeCount": 5, "speedScale": 1.08, "saucerInterval": 16, "saucerFireRate": 2.2, "biome": "deep-indigo" },
+      { "level": 3, "name": "Grieta Cobalto", "largeCount": 5, "speedScale": 1.16, "saucerInterval": 13, "saucerFireRate": 2.0, "biome": "cobalt-nebula" },
+      { "level": 4, "name": "Marea de Hierro", "largeCount": 6, "speedScale": 1.24, "saucerInterval": 11.5, "saucerFireRate": 1.8, "biome": "cobalt-nebula" },
+      { "level": 5, "name": "Fragua Solar", "largeCount": 6, "speedScale": 1.32, "saucerInterval": 10.5, "saucerFireRate": 1.6, "biome": "solar-ember" },
+      { "level": 6, "name": "Corona Carmesí", "largeCount": 7, "speedScale": 1.38, "saucerInterval": 9.5, "saucerFireRate": 1.45, "biome": "solar-ember" },
+      { "level": 7, "name": "Velo Esmeralda", "largeCount": 7, "speedScale": 1.46, "saucerInterval": 8.8, "saucerFireRate": 1.35, "biome": "emerald-rift" },
+      { "level": 8, "name": "Cúmulo Fantasma", "largeCount": 8, "speedScale": 1.54, "saucerInterval": 8.0, "saucerFireRate": 1.2, "biome": "emerald-rift" },
+      { "level": 9, "name": "Núcleo de Tormenta", "largeCount": 8, "speedScale": 1.62, "saucerInterval": 7.4, "saucerFireRate": 1.1, "biome": "solar-ember" },
+      { "level": 10, "name": "Horizonte Final", "largeCount": 9, "speedScale": 1.72, "saucerInterval": 6.8, "saucerFireRate": 0.95, "biome": "deep-indigo" }
+    ]
+  }
+}
