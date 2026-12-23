@@ -23,6 +23,12 @@ import {
  * volatile nebula ignition checks. Supports recursive BFS chain explosions
  * for mines/reactors, elastic reflections off crystals/reflectors, divisor
  * enemy splits, Leviathan organ damage, and shielded fortress cores.
+ *
+ * Invariants & engine notes:
+ * - Requires `CollisionEvents` on querying entities (`player` and `bullet`).
+ * - Maintains a per-tick `destroyed` Set and defers removals via `world.getCommandBuffer()`
+ *   so simultaneous impacts or chain blasts never double-score or double-remove an entity.
+ * - The BFS chain-explosion queue is a promotion candidate for `@tiny-aster/gameplay-kit`.
  */
 export class AsteroidsCollisionSystem extends System<AsteroidsComponentRegistry, AsteroidsEvents> {
   public update(world: AsteroidsWorld, _deltaTime: number): void {

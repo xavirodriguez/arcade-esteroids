@@ -8,6 +8,9 @@ import { spawnBullet, type AsteroidsWorld } from '../EntityFactory';
  * Updates interactable objects: auto-turrets (track & fire with telegraph),
  * shield generators (keep orbital fortress cores shielded while alive),
  * and proximity mines (arm when the player draws near).
+ *
+ * Promotion candidate for `@tiny-aster/gameplay-kit`: generic `ShieldLink` and
+ * `TelegraphedTurret` patterns usable across Shmup, Tower Defense, and Boss arenas.
  */
 export class AsteroidsInteractableSystem extends System<AsteroidsComponentRegistry, AsteroidsEvents> {
   public update(world: AsteroidsWorld, deltaTime: number): void {

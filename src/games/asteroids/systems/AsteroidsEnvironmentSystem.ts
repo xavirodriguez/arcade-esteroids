@@ -21,6 +21,12 @@ import {
  * Applies combinatorial environmental physics (gravity wells, Saturn ring currents,
  * polarity-inverting magnets, nebula drag, time distortion zones), linked portals,
  * solar storm sweeps with shelter checks, and fractured-space obstacle shifts.
+ *
+ * Engine design notes (see `/ARCADEGAMES_ROADMAP.md`):
+ * - Local `dtScale` zones apply displacement compensation (`t += v * (scale - 1) * deltaTime`)
+ *   instead of mutating the global `deltaTime`, keeping `PhysicsIntegrateSystem` deterministic.
+ * - Gravity/magnet/current fields and linked portals are direct candidates to promote into
+ *   `@tiny-aster/gameplay-kit` as reusable `ForceFieldSystem` and `PortalSystem`.
  */
 export class AsteroidsEnvironmentSystem extends System<AsteroidsComponentRegistry, AsteroidsEvents> {
   public update(world: AsteroidsWorld, deltaTime: number): void {

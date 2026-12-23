@@ -54,6 +54,21 @@ const INPUT_BITS = {
   HYPERSPACE: 1 << 6,
 } as const;
 
+/**
+ * Portable 20-scenario combinatorial Asteroids implementation built on Tiny Aster ECS.
+ *
+ * Portability contract:
+ * - Imports strictly from `@tiny-aster/core`, `@tiny-aster/gameplay-kit`, and `@tiny-aster/renderer-canvas`.
+ * - No DOM, React, `localStorage`, `AudioContext`, `Math.random`, or `Date.now` inside simulation code.
+ * - Fixed logical arena (`800x540`) is kept in `ScreenConfig`; host CSS scales the canvas viewport.
+ *
+ * Engine notes (see `/ENGINE_FEEDBACK.md`):
+ * - Uses `PhysicsIntegrateSystem` (replaces deprecated `MovementSystem`).
+ * - Registers `HierarchySystem` in `SystemPhase.Transform` so `worldX/worldY/worldRotation` stay synced
+ *   for both `CollisionSystem2D` and `CanvasRenderer`.
+ * - Re-registers `AsteroidsConfig`, `TouchInputState`, and `ScreenConfig` in `onRegisterSystems()`
+ *   because `BaseGame.restart()` creates a fresh `World`.
+ */
 export class AsteroidsGame extends BaseGame<
   AsteroidsStateSnapshot,
   AsteroidsInputMap,

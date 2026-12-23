@@ -5,6 +5,16 @@ import type { AsteroidsConfig } from '../types/config';
 import { unitFromSeed } from '../EntityFactory';
 import { ASTEROIDS_BIOMES, ASTEROIDS_TOKENS } from './AsteroidsVisualTokens';
 
+/**
+ * Pure read-only `CanvasRenderer` drawers for the 20-scenario Asteroids ECS game.
+ *
+ * Contracts:
+ * - Zero world mutation and zero `Math.random()` / `Date.now()`; animations derive from `world.tick`
+ *   and component state (`pulsePhase`, `telegraph`, `solarPhase`, `cloakAlpha`).
+ * - 100% of color strings live in `AsteroidsVisualTokens.ts` (zero inline hex/rgba literals here).
+ * - Whenever a drawer clips via `ctx.clip()` / `ctx.restore()`, it rebuilds the polygon path
+ *   before calling `ctx.stroke()` so outer borders never get clipped.
+ */
 function tracePolygon(
   ctx: CanvasRenderingContext2D,
   radius: number,

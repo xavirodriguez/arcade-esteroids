@@ -1,5 +1,11 @@
 import type { AsteroidsFieldComponent, AsteroidsStructureComponent } from './types/components';
 
+/**
+ * Pure deterministic physics & scoring math for the 20-scenario combinatorial engine.
+ *
+ * Promotion candidate for `ArcadeGames` (`@tiny-aster/gameplay-kit/src/physics/fieldMath.ts`):
+ * every function is side-effect free, zero-DOM, zero-RNG, and trivially unit-testable.
+ */
 export interface Vec2 {
   x: number;
   y: number;

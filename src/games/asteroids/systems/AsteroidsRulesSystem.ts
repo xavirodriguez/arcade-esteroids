@@ -13,6 +13,10 @@ import {
 /**
  * Evaluates combinatorial scenario objectives (destroy_all, sabotage, survival, boss_parts),
  * updates banners/timers, computes star ratings, and drives campaign (1->20) vs free mode flow.
+ *
+ * Promotion candidate for `ArcadeGames` (`@tiny-aster/gameplay-kit/src/objectives/`):
+ * - In `campaign` mode, clears auto-advance after `waveClearDelay` up to `victory`.
+ * - In `free` mode, clears hold on `wave_clear` so the external host chooses replay/next/menu.
  */
 export class AsteroidsRulesSystem extends System<AsteroidsComponentRegistry, AsteroidsEvents> {
   public update(world: AsteroidsWorld, deltaTime: number): void {

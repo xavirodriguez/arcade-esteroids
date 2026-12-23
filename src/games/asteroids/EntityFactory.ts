@@ -27,6 +27,13 @@ import type { AsteroidsEvents } from './types/events';
 
 export type AsteroidsWorld = World<AsteroidsComponentRegistry, AsteroidsEvents>;
 
+/**
+ * Collision bitmasks shared across player, asteroids, bullets, structures, and interactables.
+ *
+ * Important Tiny Aster engine note (see `/ENGINE_FEEDBACK.md` §1.7):
+ * `CollisionSystem2D` only populates collision events on entities that carry a `CollisionEvents`
+ * component. Both `createPlayerEntity` and `spawnBullet` attach `CollisionEvents` explicitly.
+ */
 export const ASTEROIDS_LAYERS = {
   PLAYER: CollisionLayers.PLAYER,
   ENEMY: CollisionLayers.ENEMY,
@@ -37,6 +44,10 @@ export const ASTEROIDS_LAYERS = {
   INTERACTABLE: 0x0100,
 } as const;
 
+/**
+ * Pure deterministic hash used during `onInitializeEntities()` while `world.gameplayRandom`
+ * is locked by `BaseGame` (see `/ENGINE_FEEDBACK.md` §1.3).
+ */
 export function mixSeed(seed: number, salt: number): number {
   let h = (Math.trunc(seed) ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;

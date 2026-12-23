@@ -9,6 +9,10 @@ import { spawnBullet, type AsteroidsWorld } from '../EntityFactory';
  * Drives all tactical enemy behaviors: kamikaze, sniper (telegraphed laser aim),
  * interceptor (velocity-leading prediction), divisor, cloaked hunter, mirror drone,
  * and the multi-part Leviathan boss.
+ *
+ * Engine note (see `/ENGINE_FEEDBACK.md` §2):
+ * Core `EnemyBehaviorRegistry` targets side-scrolling platformers (`GroundDetector`/`Patrol`).
+ * These 360° inertial archetypes are candidates for a top-down AI registry in `@tiny-aster/core`.
  */
 export class AsteroidsEnemySystem extends System<AsteroidsComponentRegistry, AsteroidsEvents> {
   public update(world: AsteroidsWorld, deltaTime: number): void {
