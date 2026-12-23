@@ -39,3 +39,20 @@
 - Categoría: existe pero no es reutilizable
 - Qué hice (archivo): usé solo `moveX`, `moveY` y `setButton`/`getButton` en `AsteroidsInputSystem` y evité `pushTap`/`pushFling`/`pushLaneShift` sin `timestamp` explícito.
 - Propuesta para el motor: aceptar un proveedor opcional de `tick`/timestamp o exigir `timestamp` explícito cuando el mundo corra en modo determinista.
+
+### BoundaryComponent no incluye modo 'clamp'
+- Juego / fecha / commit del motor: `asteroids` / 2026-12-23 / sin `ENGINE_VERSION` en `vendor/tiny-aster/`
+- Qué necesitaba: acotar los extremos del jefe multiparte `leviathan_body`/`leviathan_part` sin envolverlos por el borde opuesto.
+- Dónde busqué (archivos): tipos de `Boundary` en `@tiny-aster/core`.
+- Categoría: falta en el motor
+- Qué hice (archivo): usé `mode: 'bounce'` en `src/games/asteroids/EntityFactory.ts` y mantuve el patrullaje horizontal explícito en `src/games/asteroids/systems/AsteroidsEnemySystem.ts`.
+- Propuesta para el motor: considerar añadir `mode: 'clamp'` a `BoundarySystem` para jefes y plataformas contenidas.
+
+### CollisionSystem2D solo registra colisiones en entidades con CollisionEvents
+- Juego / fecha / commit del motor: `asteroids` / 2026-12-23 / sin `ENGINE_VERSION` en `vendor/tiny-aster/`
+- Qué necesitaba: detectar impactos de proyectiles contra minas, torretas, reactores, cristales y asteroides.
+- Dónde busqué (archivos): `vendor/tiny-aster/core/src/physics/collision/CollisionSystems.ts` (líneas 216, 331, 589–601).
+- Categoría: API confusa
+- Qué hice (archivo): adjunté `CollisionEvents` en `spawnBullet` en `src/games/asteroids/EntityFactory.ts` (descubierto al ejecutar el test de explosiones en cadena en el escenario 14).
+- Propuesta para el motor: documentar en el JSDoc de `Collider` / `CollisionSystem2D` que la entidad consultante debe incluir `CollisionEvents` explícitamente.
+

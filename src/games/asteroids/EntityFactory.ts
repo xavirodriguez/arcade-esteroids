@@ -8,9 +8,20 @@ import { CollisionLayers } from '@tiny-aster/gameplay-kit';
 import type {
   AsteroidSize,
   AsteroidsComponentRegistry,
+  AsteroidsPlayMode,
   AsteroidsVfxComponent,
+  EnemyKind,
+  InteractableKind,
+  StructureKind,
 } from './types/components';
-import type { AsteroidsConfig } from './types/config';
+import type {
+  AsteroidsConfig,
+  AsteroidsLevelConfig,
+  FieldSpec,
+  InteractableSpec,
+  PortalSpec,
+  StructureSpec,
+} from './types/config';
 import { getLevelConfig } from './types/config';
 import type { AsteroidsEvents } from './types/events';
 
@@ -22,6 +33,8 @@ export const ASTEROIDS_LAYERS = {
   PLAYER_BULLET: CollisionLayers.PROJECTILE,
   SAUCER_BULLET: 0x0020,
   SHARD: 0x0040,
+  STRUCTURE: 0x0080,
+  INTERACTABLE: 0x0100,
 } as const;
 
 export function mixSeed(seed: number, salt: number): number {
@@ -88,6 +101,18 @@ function makeImmediateAdder(world: AsteroidsWorld, entity: Entity) {
   };
 }
 
+function pickVariant(
+  weights: AsteroidsLevelConfig['variantWeights'],
+  roll: number,
+): 'rock' | 'iron' | 'crystal' {
+  const total = weights.rock + weights.iron + weights.crystal;
+  if (total <= 0) return 'rock';
+  const r = roll * total;
+  if (r < weights.rock) return 'rock';
+  if (r < weights.rock + weights.iron) return 'iron';
+  return 'crystal';
+}
+
 export function createCameraEntity(world: AsteroidsWorld, config: AsteroidsConfig): Entity {
   const entity = world.createEntity();
   world.addComponent(entity, {
@@ -107,26 +132,68 @@ export function createCameraEntity(world: AsteroidsWorld, config: AsteroidsConfi
   return entity;
 }
 
-export function createGameStateEntity(world: AsteroidsWorld, config: AsteroidsConfig): Entity {
-  const firstLevel = getLevelConfig(config, 1);
+export function computeObjectiveTarget(levelCfg: AsteroidsLevelConfig): number {
+  if (levelCfg.objective.kind === 'survival') {
+    return levelCfg.objective.targetSeconds ?? 25;
+  }
+  if (levelCfg.objective.kind === 'boss_parts') {
+    return 4;
+  }
+  if (levelCfg.objective.kind === 'sabotage') {
+    const coreCount = levelCfg.interactables.filter((i) => i.kind === 'core').length;
+    if (coreCount > 0) return coreCount;
+    return levelCfg.interactables.filter((i) => i.kind === 'turret' || i.kind === 'generator').length;
+  }
+  return Math.max(
+    1,
+    levelCfg.largeCount + levelCfg.enemies.reduce((acc, e) => acc + e.count, 0),
+  );
+}
+
+export function createGameStateEntity(
+  world: AsteroidsWorld,
+  config: AsteroidsConfig,
+  initialLevel = 1,
+  mode: AsteroidsPlayMode = 'campaign',
+): Entity {
+  const levelCfg = getLevelConfig(config, initialLevel);
   const entity = world.createEntity();
   world.addComponent(entity, {
     type: 'AsteroidsGameState',
     phase: 'playing',
+    mode,
     score: 0,
     bestScore: 0,
     lives: config.player.startingLives,
     maxLives: config.player.startingLives,
-    level: 1,
-    maxLevels: config.waves.maxLevels,
-    levelName: firstLevel.name,
-    biome: firstLevel.biome,
+    level: levelCfg.level,
+    maxLevels: config.waves.levels.length,
+    levelName: levelCfg.name,
+    levelSubtitle: levelCfg.subtitle,
+    family: levelCfg.family,
+    biome: levelCfg.biome,
+    objectiveKind: levelCfg.objective.kind,
+    objectiveLabel: levelCfg.objective.label,
+    objectiveProgress: 0,
+    objectiveTarget: computeObjectiveTarget(levelCfg),
+    survivalRemaining: levelCfg.objective.targetSeconds ?? 0,
     waveTimer: 0,
-    saucerTimer: firstLevel.saucerInterval > 0 ? firstLevel.saucerInterval : 0,
+    saucerTimer: levelCfg.saucerInterval > 0 ? Math.max(5, levelCfg.saucerInterval * 0.75) : 0,
     elapsedTime: 0,
     asteroidsDestroyed: 0,
     saucersDestroyed: 0,
+    enemiesDestroyed: 0,
     shardsCollected: 0,
+    hitsTaken: 0,
+    maxCombo: 0,
+    lastStars: 0,
+    bannerTimer: 2.6,
+    solarTimer: levelCfg.rules.solarStormInterval ?? 0,
+    solarPhase: 'calm',
+    solarX: 120,
+    solarDir: 1,
+    fractureTimer: levelCfg.rules.fractureInterval ?? 0,
+    fractureStep: 0,
   });
   world.addComponent(entity, {
     type: 'Combo',
@@ -163,7 +230,12 @@ export function createPlayerEntity(world: AsteroidsWorld, config: AsteroidsConfi
     type: 'Collider',
     shape: { type: ShapeType.Circle, radius: config.player.radius },
     layer: ASTEROIDS_LAYERS.PLAYER,
-    mask: ASTEROIDS_LAYERS.ENEMY | ASTEROIDS_LAYERS.SAUCER_BULLET | ASTEROIDS_LAYERS.SHARD,
+    mask:
+      ASTEROIDS_LAYERS.ENEMY |
+      ASTEROIDS_LAYERS.SAUCER_BULLET |
+      ASTEROIDS_LAYERS.SHARD |
+      ASTEROIDS_LAYERS.STRUCTURE |
+      ASTEROIDS_LAYERS.INTERACTABLE,
     enabled: true,
     isTrigger: false,
   });
@@ -195,7 +267,7 @@ export function createPlayerEntity(world: AsteroidsWorld, config: AsteroidsConfi
     active: true,
     animations: [],
   });
-  world.addComponent(entity, makeRender('asteroids_ship', config.player.radius * 2, 20));
+  world.addComponent(entity, makeRender('asteroids_ship', config.player.radius * 2, 22));
   world.addComponent(entity, {
     type: 'AsteroidsPlayer',
     fireCooldown: 0,
@@ -207,6 +279,7 @@ export function createPlayerEntity(world: AsteroidsWorld, config: AsteroidsConfi
     braking: false,
     respawnTimer: 0,
     invulnerableTimer: config.player.invulnerableDuration,
+    portalCooldown: 0,
   });
   world.addComponent(entity, {
     type: 'AsteroidsInput',
@@ -219,6 +292,10 @@ export function createPlayerEntity(world: AsteroidsWorld, config: AsteroidsConfi
     hyperspacePressed: false,
     prevFireHeld: false,
     prevHyperspaceHeld: false,
+  });
+  world.addComponent(entity, {
+    type: 'AsteroidsTimeScale',
+    scale: 1,
   });
   return entity;
 }
@@ -313,31 +390,384 @@ export function spawnAsteroid(
     shapeSeed: opts.shapeSeed,
     pointsValue: params.score,
     variant: opts.variant,
+    portalCooldown: 0,
+  });
+  target.add({
+    type: 'AsteroidsTimeScale',
+    scale: 1,
   });
   return entity;
 }
 
-export function spawnInitialWave(
+export function spawnField(
+  world: AsteroidsWorld,
+  spec: FieldSpec,
+  phase: number,
+  deferred: boolean,
+): Entity {
+  const entity = deferred ? world.reserveEntityId() : world.createEntity();
+  const target = deferred
+    ? makeDeferredAdder(world, entity)
+    : makeImmediateAdder(world, entity);
+
+  target.add(makeTransform(spec.x, spec.y, 0));
+  target.add(makeRender('asteroids_field', spec.radius * 2, 2));
+  target.add({
+    type: 'AsteroidsField',
+    kind: spec.kind,
+    radius: spec.radius,
+    strength: spec.strength,
+    dirX: spec.dirX ?? 1,
+    dirY: spec.dirY ?? 0,
+    polarity: spec.polarity ?? 1,
+    invertTimer: spec.invertInterval ?? 0,
+    invertInterval: spec.invertInterval ?? 0,
+    dtScale: spec.dtScale ?? 1,
+    nebulaKind: spec.nebulaKind ?? 'drag',
+    ignited: false,
+    pulsePhase: phase,
+  });
+  return entity;
+}
+
+export function spawnPortalPair(
+  world: AsteroidsWorld,
+  spec: PortalSpec,
+  deferred: boolean,
+): void {
+  const createNode = (x: number, y: number, tx: number, ty: number, phase: number) => {
+    const entity = deferred ? world.reserveEntityId() : world.createEntity();
+    const target = deferred
+      ? makeDeferredAdder(world, entity)
+      : makeImmediateAdder(world, entity);
+    target.add(makeTransform(x, y, 0));
+    target.add(makeRender('asteroids_portal', spec.radius * 2, 5));
+    target.add({
+      type: 'AsteroidsPortal',
+      pairId: spec.pairId,
+      targetX: tx,
+      targetY: ty,
+      radius: spec.radius,
+      pulsePhase: phase,
+    });
+  };
+  createNode(spec.ax, spec.ay, spec.bx, spec.by, spec.pairId * 0.7);
+  createNode(spec.bx, spec.by, spec.ax, spec.ay, spec.pairId * 0.7 + Math.PI);
+}
+
+export function spawnStructure(
   world: AsteroidsWorld,
   config: AsteroidsConfig,
-  seed: number,
+  spec: StructureSpec,
+  shapeSeed: number,
+  dynamicSlot: number,
+  deferred: boolean,
+): Entity {
+  const entity = deferred ? world.reserveEntityId() : world.createEntity();
+  const target = deferred
+    ? makeDeferredAdder(world, entity)
+    : makeImmediateAdder(world, entity);
+
+  target.add(makeTransform(spec.x, spec.y, (shapeSeed % 628) / 100));
+  if (spec.vx || spec.vy) {
+    target.add({
+      type: 'Velocity',
+      vx: spec.vx ?? 0,
+      vy: spec.vy ?? 0,
+      angularVelocity: spec.kind === 'planet_chunk' ? 0.14 : 0,
+    });
+    target.add({
+      type: 'Boundary',
+      width: config.arena.width,
+      height: config.arena.height,
+      minX: -spec.radius - 12,
+      maxX: config.arena.width + spec.radius + 12,
+      minY: -spec.radius - 12,
+      maxY: config.arena.height + spec.radius + 12,
+      mode: 'wrap',
+    });
+  }
+  target.add({
+    type: 'Collider',
+    shape: { type: ShapeType.Circle, radius: spec.radius },
+    layer: ASTEROIDS_LAYERS.STRUCTURE,
+    mask: ASTEROIDS_LAYERS.PLAYER | ASTEROIDS_LAYERS.PLAYER_BULLET | ASTEROIDS_LAYERS.SAUCER_BULLET,
+    enabled: true,
+    isTrigger: false,
+  });
+  target.add(makeRender('asteroids_structure', spec.radius * 2, 8));
+  target.add({
+    type: 'AsteroidsStructure',
+    kind: spec.kind as StructureKind,
+    radius: spec.radius,
+    hp: spec.hp,
+    maxHp: spec.hp,
+    destructible: spec.destructible,
+    shapeSeed,
+    dynamicSlot,
+  });
+  return entity;
+}
+
+export function spawnInteractable(
+  world: AsteroidsWorld,
+  config: AsteroidsConfig,
+  spec: InteractableSpec,
+  driftVx: number,
+  driftVy: number,
+  deferred: boolean,
+): Entity {
+  const entity = deferred ? world.reserveEntityId() : world.createEntity();
+  const target = deferred
+    ? makeDeferredAdder(world, entity)
+    : makeImmediateAdder(world, entity);
+
+  const pointsMap: Record<InteractableKind, number> = {
+    mine: 140,
+    turret: 320,
+    reactor: 280,
+    generator: 450,
+    core: 1200,
+  };
+
+  target.add(makeTransform(spec.x, spec.y, 0));
+  if (spec.moving) {
+    target.add({
+      type: 'Velocity',
+      vx: driftVx,
+      vy: driftVy,
+      angularVelocity: 0.4,
+    });
+    target.add({
+      type: 'Boundary',
+      width: config.arena.width,
+      height: config.arena.height,
+      minX: -spec.radius - 10,
+      maxX: config.arena.width + spec.radius + 10,
+      minY: -spec.radius - 10,
+      maxY: config.arena.height + spec.radius + 10,
+      mode: 'wrap',
+    });
+  }
+  target.add({
+    type: 'Collider',
+    shape: { type: ShapeType.Circle, radius: spec.radius },
+    layer: ASTEROIDS_LAYERS.INTERACTABLE,
+    mask: ASTEROIDS_LAYERS.PLAYER | ASTEROIDS_LAYERS.PLAYER_BULLET,
+    enabled: true,
+    isTrigger: false,
+  });
+  target.add(makeRender('asteroids_interactable', spec.radius * 2, 13));
+  target.add({
+    type: 'AsteroidsInteractable',
+    kind: spec.kind,
+    radius: spec.radius,
+    hp: spec.hp,
+    maxHp: spec.hp,
+    blastRadius: spec.blastRadius ?? (spec.kind === 'mine' ? 115 : spec.kind === 'reactor' ? 130 : 0),
+    fireCooldown: spec.fireInterval ? spec.fireInterval * 0.75 : 0,
+    fireInterval: spec.fireInterval ?? 0,
+    aimAngle: 0,
+    telegraph: 0,
+    shielded: spec.kind === 'core',
+    pointsValue: pointsMap[spec.kind],
+    armed: false,
+  });
+  if (spec.moving) {
+    target.add({ type: 'AsteroidsTimeScale', scale: 1 });
+  }
+  return entity;
+}
+
+export interface SpawnEnemyOptions {
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  vx?: number;
+  vy?: number;
+  hp?: number;
+  radius?: number;
+  splitTier?: number;
+  orbitDir?: 1 | -1;
+  partIndex?: number;
+  hostEntity?: Entity;
+  deferred: boolean;
+}
+
+export function spawnEnemy(
+  world: AsteroidsWorld,
+  config: AsteroidsConfig,
+  opts: SpawnEnemyOptions,
+): Entity {
+  const defaults: Record<EnemyKind, { radius: number; hp: number; score: number }> = {
+    kamikaze: { radius: 13, hp: 1, score: 260 },
+    sniper: { radius: 15, hp: 2, score: 380 },
+    interceptor: { radius: 14, hp: 2, score: 340 },
+    divisor: { radius: opts.splitTier && opts.splitTier > 0 ? 11 : 19, hp: opts.splitTier && opts.splitTier > 0 ? 1 : 2, score: opts.splitTier && opts.splitTier > 0 ? 180 : 300 },
+    cloaked: { radius: 15, hp: 2, score: 440 },
+    mirror: { radius: 14, hp: 2, score: 400 },
+    leviathan_body: { radius: 52, hp: 999, score: 1500 },
+    leviathan_part: { radius: 17, hp: opts.hp ?? 5, score: 650 },
+  };
+  const base = defaults[opts.kind];
+  const radius = opts.radius ?? base.radius;
+  const hp = opts.hp ?? base.hp;
+
+  const entity = opts.deferred ? world.reserveEntityId() : world.createEntity();
+  const target = opts.deferred
+    ? makeDeferredAdder(world, entity)
+    : makeImmediateAdder(world, entity);
+
+  target.add(makeTransform(opts.x, opts.y, 0));
+  target.add({
+    type: 'Velocity',
+    vx: opts.vx ?? 0,
+    vy: opts.vy ?? 0,
+    angularVelocity: opts.kind === 'divisor' ? 1.4 : 0,
+  });
+  target.add({
+    type: 'Boundary',
+    width: config.arena.width,
+    height: config.arena.height,
+    minX: -radius - 16,
+    maxX: config.arena.width + radius + 16,
+    minY: -radius - 16,
+    maxY: config.arena.height + radius + 16,
+    mode: opts.kind === 'leviathan_body' || opts.kind === 'leviathan_part' ? 'bounce' : 'wrap',
+  });
+  if (opts.kind !== 'leviathan_body') {
+    target.add({
+      type: 'Collider',
+      shape: { type: ShapeType.Circle, radius },
+      layer: ASTEROIDS_LAYERS.ENEMY,
+      mask: ASTEROIDS_LAYERS.PLAYER | ASTEROIDS_LAYERS.PLAYER_BULLET,
+      enabled: true,
+      isTrigger: false,
+    });
+  }
+  target.add(makeRender('asteroids_enemy', radius * 2, opts.kind === 'leviathan_body' ? 14 : 17));
+  target.add({
+    type: 'AsteroidsEnemy',
+    kind: opts.kind,
+    radius,
+    hp,
+    maxHp: hp,
+    fireCooldown: opts.kind === 'sniper' ? 2.4 : opts.kind === 'interceptor' ? 1.8 : 2.1,
+    telegraph: 0,
+    aimAngle: 0,
+    cloakAlpha: opts.kind === 'cloaked' ? 0.16 : 1,
+    revealedTimer: opts.kind === 'cloaked' ? 0.8 : 0,
+    splitTier: opts.splitTier ?? 0,
+    pointsValue: base.score,
+    orbitDir: opts.orbitDir ?? 1,
+    portalCooldown: 0,
+    partIndex: opts.partIndex ?? 0,
+    hostEntity: opts.hostEntity,
+    phase: (opts.partIndex ?? 0) * 1.4,
+  });
+  target.add({
+    type: 'AsteroidsTimeScale',
+    scale: 1,
+  });
+  return entity;
+}
+
+export function spawnLeviathan(
+  world: AsteroidsWorld,
+  config: AsteroidsConfig,
+  partHp: number,
+  deferred: boolean,
 ): void {
-  const levelCfg = getLevelConfig(config, 1);
+  const cx = config.arena.width / 2;
+  const cy = 128;
+  const body = spawnEnemy(world, config, {
+    kind: 'leviathan_body',
+    x: cx,
+    y: cy,
+    vx: 62,
+    vy: 0,
+    hp: 999,
+    radius: 52,
+    deferred,
+  });
+
+  const offsets = [
+    { dx: -56, dy: -8 },
+    { dx: -22, dy: 28 },
+    { dx: 22, dy: 28 },
+    { dx: 56, dy: -8 },
+  ];
+  for (let i = 0; i < offsets.length; i++) {
+    spawnEnemy(world, config, {
+      kind: 'leviathan_part',
+      x: cx + offsets[i].dx,
+      y: cy + offsets[i].dy,
+      hp: partHp,
+      radius: 17,
+      partIndex: i,
+      hostEntity: body,
+      deferred,
+    });
+  }
+}
+
+export function spawnScenarioEntitiesWithUnit(
+  world: AsteroidsWorld,
+  config: AsteroidsConfig,
+  level: number,
+  unitFn: (salt: number) => number,
+  uintFn: (salt: number) => number,
+  avoidX: number,
+  avoidY: number,
+  deferred: boolean,
+): void {
+  const levelCfg = getLevelConfig(config, level);
   const cx = config.arena.width / 2;
   const cy = config.arena.height / 2;
-  const count = levelCfg.largeCount;
 
+  // Fields
+  for (let i = 0; i < levelCfg.fields.length; i++) {
+    spawnField(world, levelCfg.fields[i], i * 1.37, deferred);
+  }
+
+  // Portals
+  for (let i = 0; i < levelCfg.portals.length; i++) {
+    spawnPortalPair(world, levelCfg.portals[i], deferred);
+  }
+
+  // Structures
+  for (let i = 0; i < levelCfg.structures.length; i++) {
+    spawnStructure(world, config, levelCfg.structures[i], uintFn(100 + i * 17), i, deferred);
+  }
+
+  // Interactables
+  for (let i = 0; i < levelCfg.interactables.length; i++) {
+    const spec = levelCfg.interactables[i];
+    const ang = unitFn(200 + i * 13) * Math.PI * 2;
+    const spd = 28 + unitFn(201 + i * 13) * 26;
+    spawnInteractable(world, config, spec, Math.cos(ang) * spd, Math.sin(ang) * spd, deferred);
+  }
+
+  // Asteroids
+  const count = levelCfg.largeCount;
+  const minDist = config.asteroids.safeSpawnDistance;
   for (let i = 0; i < count; i++) {
-    const baseAngle = (i / count) * Math.PI * 2 + unitFromSeed(seed, i * 7 + 1) * 0.6;
-    const dist = config.asteroids.safeSpawnDistance + unitFromSeed(seed, i * 7 + 2) * 115;
-    const x = Math.max(30, Math.min(config.arena.width - 30, cx + Math.cos(baseAngle) * dist));
-    const y = Math.max(30, Math.min(config.arena.height - 30, cy + Math.sin(baseAngle) * dist));
-    const velAngle = unitFromSeed(seed, i * 7 + 3) * Math.PI * 2;
-    const speed = config.asteroids.largeSpeed * levelCfg.speedScale * (0.8 + unitFromSeed(seed, i * 7 + 4) * 0.5);
-    const spin = (unitFromSeed(seed, i * 7 + 5) - 0.5) * 1.4;
-    const shapeSeed = mixSeed(seed, i * 13 + 99);
-    const variantRoll = unitFromSeed(seed, i * 7 + 6);
-    const variant = variantRoll > 0.78 ? 'crystal' : variantRoll > 0.48 ? 'iron' : 'rock';
+    let x = cx;
+    let y = cy;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const baseAngle = (i / Math.max(1, count)) * Math.PI * 2 + unitFn(300 + i * 19 + attempt * 3) * 0.85;
+      const dist = minDist + unitFn(301 + i * 19 + attempt * 3) * 115;
+      x = Math.max(36, Math.min(config.arena.width - 36, avoidX + Math.cos(baseAngle) * dist));
+      y = Math.max(36, Math.min(config.arena.height - 36, avoidY + Math.sin(baseAngle) * dist));
+      if (Math.hypot(x - avoidX, y - avoidY) >= minDist * 0.88) break;
+    }
+    const velAngle = unitFn(320 + i * 19) * Math.PI * 2;
+    const speed =
+      config.asteroids.largeSpeed *
+      levelCfg.speedScale *
+      (0.78 + unitFn(321 + i * 19) * 0.5);
+    const spin = (unitFn(322 + i * 19) - 0.5) * 1.4;
+    const variant = pickVariant(levelCfg.variantWeights, unitFn(323 + i * 19));
 
     spawnAsteroid(world, config, {
       x,
@@ -346,11 +776,58 @@ export function spawnInitialWave(
       vy: Math.sin(velAngle) * speed,
       angularVelocity: spin,
       size: 'large',
-      shapeSeed,
+      shapeSeed: uintFn(340 + i * 29),
       variant,
-      deferred: false,
+      deferred,
     });
   }
+
+  // Tactical enemies
+  let enemyIdx = 0;
+  for (let g = 0; g < levelCfg.enemies.length; g++) {
+    const group = levelCfg.enemies[g];
+    for (let c = 0; c < group.count; c++) {
+      const ang = (enemyIdx / Math.max(1, 5)) * Math.PI * 2 + 0.4 + unitFn(500 + enemyIdx * 11) * 0.4;
+      const dist = 175 + unitFn(501 + enemyIdx * 11) * 90;
+      const ex = Math.max(46, Math.min(config.arena.width - 46, cx + Math.cos(ang) * dist));
+      const ey = Math.max(46, Math.min(config.arena.height - 46, cy + Math.sin(ang) * dist));
+      spawnEnemy(world, config, {
+        kind: group.kind,
+        x: ex,
+        y: ey,
+        vx: (unitFn(502 + enemyIdx * 11) - 0.5) * 60,
+        vy: (unitFn(503 + enemyIdx * 11) - 0.5) * 60,
+        orbitDir: enemyIdx % 2 === 0 ? 1 : -1,
+        deferred,
+      });
+      enemyIdx++;
+    }
+  }
+
+  // Leviathan boss
+  if (levelCfg.rules.hasLeviathan) {
+    spawnLeviathan(world, config, levelCfg.rules.leviathanPartHp ?? 5, deferred);
+  }
+}
+
+export function spawnInitialScenario(
+  world: AsteroidsWorld,
+  config: AsteroidsConfig,
+  seed: number,
+  level: number,
+): void {
+  const cx = config.arena.width / 2;
+  const cy = config.arena.height / 2;
+  spawnScenarioEntitiesWithUnit(
+    world,
+    config,
+    level,
+    (salt) => unitFromSeed(seed + level * 97, salt),
+    (salt) => mixSeed(seed + level * 97, salt),
+    cx,
+    cy,
+    false,
+  );
 }
 
 export function spawnWaveUsingGameplayRng(
@@ -360,63 +837,52 @@ export function spawnWaveUsingGameplayRng(
   avoidX: number,
   avoidY: number,
 ): void {
-  const levelCfg = getLevelConfig(config, level);
   const rng = world.gameplayRandom;
-  const minDist = config.asteroids.safeSpawnDistance;
-
-  for (let i = 0; i < levelCfg.largeCount; i++) {
-    let x = rng.range(24, config.arena.width - 24);
-    let y = rng.range(24, config.arena.height - 24);
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const dx = x - avoidX;
-      const dy = y - avoidY;
-      if (dx * dx + dy * dy >= minDist * minDist) break;
-      x = rng.range(24, config.arena.width - 24);
-      y = rng.range(24, config.arena.height - 24);
-    }
-
-    const angle = rng.range(0, Math.PI * 2);
-    const speed = config.asteroids.largeSpeed * levelCfg.speedScale * rng.range(0.75, 1.35);
-    const spin = rng.range(-1.1, 1.1);
-    const shapeSeed = rng.nextUint32();
-    const variantRoll = rng.next();
-    const variant = variantRoll > 0.75 ? 'crystal' : variantRoll > 0.42 ? 'iron' : 'rock';
-
-    spawnAsteroid(world, config, {
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      angularVelocity: spin,
-      size: 'large',
-      shapeSeed,
-      variant,
-      deferred: true,
-    });
-  }
+  spawnScenarioEntitiesWithUnit(
+    world,
+    config,
+    level,
+    () => rng.next(),
+    () => rng.nextUint32(),
+    avoidX,
+    avoidY,
+    true,
+  );
 }
 
 export function spawnBullet(
   world: AsteroidsWorld,
   config: AsteroidsConfig,
-  owner: 'player' | 'saucer',
+  owner: 'player' | 'saucer' | 'turret' | 'enemy',
   x: number,
   y: number,
   rotation: number,
   baseVx: number,
   baseVy: number,
+  speedOverride?: number,
 ): Entity {
   const forward = getForwardVector(rotation);
-  const speed = owner === 'player' ? config.player.bulletSpeed : config.saucer.bulletSpeed;
+  const speed =
+    speedOverride ??
+    (owner === 'player'
+      ? config.player.bulletSpeed
+      : owner === 'turret'
+        ? 290
+        : owner === 'enemy'
+          ? 275
+          : config.saucer.bulletSpeed);
   const radius = owner === 'player' ? config.player.bulletRadius : config.saucer.bulletRadius;
   const ttl = owner === 'player' ? config.player.bulletTtl : config.saucer.bulletTtl;
   const layer = owner === 'player' ? ASTEROIDS_LAYERS.PLAYER_BULLET : ASTEROIDS_LAYERS.SAUCER_BULLET;
-  const mask = owner === 'player' ? ASTEROIDS_LAYERS.ENEMY : ASTEROIDS_LAYERS.PLAYER;
+  const mask =
+    owner === 'player'
+      ? ASTEROIDS_LAYERS.ENEMY | ASTEROIDS_LAYERS.STRUCTURE | ASTEROIDS_LAYERS.INTERACTABLE
+      : ASTEROIDS_LAYERS.PLAYER | ASTEROIDS_LAYERS.STRUCTURE;
 
   const entity = world.reserveEntityId();
   const target = makeDeferredAdder(world, entity);
 
-  // Per ForwardVector.ts: keep transform.rotation aligned with facing angle, never atan2(vy, vx).
+  // Per ForwardVector.ts: keep transform.rotation aligned with facing angle.
   target.add(makeTransform(x, y, rotation));
   target.add({
     type: 'Velocity',
@@ -443,15 +909,30 @@ export function spawnBullet(
     isTrigger: false,
   });
   target.add({
+    type: 'CollisionEvents',
+    collisions: [],
+    activeTriggers: [],
+    triggersEntered: [],
+    triggersExited: [],
+  });
+  target.add({
     type: 'TTL',
     remaining: ttl,
     timeLeft: ttl,
   });
-  target.add(makeRender(owner === 'player' ? 'asteroids_bullet' : 'asteroids_enemy_bullet', radius * 2.5, 16));
+  target.add(
+    makeRender(owner === 'player' ? 'asteroids_bullet' : 'asteroids_enemy_bullet', radius * 2.5, 16),
+  );
   target.add({
     type: 'AsteroidsBullet',
     owner,
     damage: 1,
+    bouncesLeft: owner === 'player' ? 2 : 1,
+    portalCooldown: 0,
+  });
+  target.add({
+    type: 'AsteroidsTimeScale',
+    scale: 1,
   });
   return entity;
 }
@@ -502,6 +983,10 @@ export function spawnSaucer(
     steerTimer: rng.range(1.2, 2.5),
     direction,
     pointsValue: config.saucer.score,
+  });
+  target.add({
+    type: 'AsteroidsTimeScale',
+    scale: 1,
   });
   return entity;
 }
@@ -584,7 +1069,7 @@ export function spawnVfx(
     remaining: duration,
     timeLeft: duration,
   });
-  target.add(makeRender('asteroids_vfx', endRadius * 2, 24));
+  target.add(makeRender('asteroids_vfx', Math.max(8, endRadius * 2), 26));
   target.add({
     type: 'AsteroidsVfx',
     kind,
@@ -608,7 +1093,7 @@ export function spawnBurstVfx(
   spawnVfx(world, 'ring', x, y, 0, 0, 0.38, 6, ringEndRadius, hueKey);
   for (let i = 0; i < sparkCount; i++) {
     const angle = rng.range(0, Math.PI * 2);
-    const speed = rng.range(60, 210);
+    const speed = rng.range(60, 215);
     const life = rng.range(0.22, 0.56);
     spawnVfx(
       world,

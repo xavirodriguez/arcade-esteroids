@@ -17,7 +17,7 @@
     "bulletRadius": 3,
     "maxBullets": 8,
     "startingLives": 3,
-    "invulnerableDuration": 2.2,
+    "invulnerableDuration": 2.4,
     "shieldMax": 100,
     "shieldDrainPerSec": 36,
     "shieldRegenPerSec": 12,
@@ -25,18 +25,18 @@
     "comboWindow": 3.2
   },
   "asteroids": {
-    "largeRadius": 38,
+    "largeRadius": 36,
     "mediumRadius": 22,
     "smallRadius": 12,
-    "largeSpeed": 58,
-    "mediumSpeed": 95,
-    "smallSpeed": 142,
+    "largeSpeed": 56,
+    "mediumSpeed": 94,
+    "smallSpeed": 138,
     "largeScore": 100,
     "mediumScore": 150,
     "smallScore": 250,
-    "safeSpawnDistance": 135,
-    "shardDropChance": 0.32,
-    "shardTtl": 7.5,
+    "safeSpawnDistance": 145,
+    "shardDropChance": 0.34,
+    "shardTtl": 8.0,
     "shardRadius": 9,
     "shardScore": 120,
     "shardShieldGain": 28
@@ -45,24 +45,462 @@
     "radius": 16,
     "speed": 98,
     "score": 500,
-    "bulletSpeed": 250,
+    "bulletSpeed": 240,
     "bulletTtl": 2.2,
     "bulletRadius": 4
   },
   "waves": {
-    "waveClearDelay": 1.6,
-    "maxLevels": 10,
+    "waveClearDelay": 1.9,
+    "maxLevels": 20,
     "levels": [
-      { "level": 1, "name": "Cinturón Exterior", "largeCount": 4, "speedScale": 1.0, "saucerInterval": 0, "saucerFireRate": 0, "biome": "deep-indigo" },
-      { "level": 2, "name": "Órbita de Ceniza", "largeCount": 5, "speedScale": 1.08, "saucerInterval": 16, "saucerFireRate": 2.2, "biome": "deep-indigo" },
-      { "level": 3, "name": "Grieta Cobalto", "largeCount": 5, "speedScale": 1.16, "saucerInterval": 13, "saucerFireRate": 2.0, "biome": "cobalt-nebula" },
-      { "level": 4, "name": "Marea de Hierro", "largeCount": 6, "speedScale": 1.24, "saucerInterval": 11.5, "saucerFireRate": 1.8, "biome": "cobalt-nebula" },
-      { "level": 5, "name": "Fragua Solar", "largeCount": 6, "speedScale": 1.32, "saucerInterval": 10.5, "saucerFireRate": 1.6, "biome": "solar-ember" },
-      { "level": 6, "name": "Corona Carmesí", "largeCount": 7, "speedScale": 1.38, "saucerInterval": 9.5, "saucerFireRate": 1.45, "biome": "solar-ember" },
-      { "level": 7, "name": "Velo Esmeralda", "largeCount": 7, "speedScale": 1.46, "saucerInterval": 8.8, "saucerFireRate": 1.35, "biome": "emerald-rift" },
-      { "level": 8, "name": "Cúmulo Fantasma", "largeCount": 8, "speedScale": 1.54, "saucerInterval": 8.0, "saucerFireRate": 1.2, "biome": "emerald-rift" },
-      { "level": 9, "name": "Núcleo de Tormenta", "largeCount": 8, "speedScale": 1.62, "saucerInterval": 7.4, "saucerFireRate": 1.1, "biome": "solar-ember" },
-      { "level": 10, "name": "Horizonte Final", "largeCount": 9, "speedScale": 1.72, "saucerInterval": 6.8, "saucerFireRate": 0.95, "biome": "deep-indigo" }
+      {
+        "level": 1,
+        "name": "Cementerio espacial",
+        "family": "space",
+        "subtitle": "Restos de naves destructibles y reactores explosivos",
+        "tags": ["Restos", "Reactores"],
+        "largeCount": 3,
+        "speedScale": 0.92,
+        "variantWeights": { "rock": 0.45, "iron": 0.45, "crystal": 0.1 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "deep-indigo",
+        "objective": { "kind": "destroy_all", "label": "Despejar sector" },
+        "structures": [
+          { "kind": "wreck", "x": 195, "y": 170, "radius": 28, "hp": 3, "destructible": true },
+          { "kind": "wreck", "x": 605, "y": 370, "radius": 30, "hp": 3, "destructible": true }
+        ],
+        "interactables": [
+          { "kind": "reactor", "x": 230, "y": 390, "radius": 20, "hp": 2, "blastRadius": 125 },
+          { "kind": "reactor", "x": 585, "y": 150, "radius": 20, "hp": 2, "blastRadius": 125 }
+        ]
+      },
+      {
+        "level": 2,
+        "name": "Campo cristalino",
+        "family": "space",
+        "subtitle": "Cristales que rebotan proyectiles y se fracturan",
+        "tags": ["Reflectores", "Cristal"],
+        "largeCount": 3,
+        "speedScale": 0.98,
+        "variantWeights": { "rock": 0.15, "iron": 0.1, "crystal": 0.75 },
+        "saucerInterval": 18,
+        "saucerFireRate": 2.4,
+        "biome": "cobalt-nebula",
+        "objective": { "kind": "destroy_all", "label": "Despejar sector" },
+        "structures": [
+          { "kind": "crystal_pillar", "x": 210, "y": 165, "radius": 28, "hp": 4, "destructible": true },
+          { "kind": "crystal_pillar", "x": 590, "y": 165, "radius": 28, "hp": 4, "destructible": true },
+          { "kind": "crystal_pillar", "x": 210, "y": 385, "radius": 28, "hp": 4, "destructible": true },
+          { "kind": "crystal_pillar", "x": 590, "y": 385, "radius": 28, "hp": 4, "destructible": true }
+        ]
+      },
+      {
+        "level": 3,
+        "name": "Anillos de Saturno",
+        "family": "space",
+        "subtitle": "Corrientes orbitales que desvían nave y rocas",
+        "tags": ["Corrientes", "Hierro"],
+        "largeCount": 4,
+        "speedScale": 1.04,
+        "variantWeights": { "rock": 0.4, "iron": 0.35, "crystal": 0.25 },
+        "saucerInterval": 16,
+        "saucerFireRate": 2.1,
+        "biome": "amber-dust",
+        "objective": { "kind": "destroy_all", "label": "Despejar sector" },
+        "fields": [
+          { "kind": "current", "x": 400, "y": 135, "radius": 185, "strength": 195, "dirX": 1, "dirY": 0.18 },
+          { "kind": "current", "x": 400, "y": 405, "radius": 185, "strength": 195, "dirX": -1, "dirY": -0.18 }
+        ]
+      },
+      {
+        "level": 4,
+        "name": "Nebulosa tóxica",
+        "family": "space",
+        "subtitle": "Gas denso, baja visibilidad y nubes inflamables",
+        "tags": ["Nebulosa", "Inflamable"],
+        "largeCount": 4,
+        "speedScale": 1.0,
+        "variantWeights": { "rock": 0.5, "iron": 0.2, "crystal": 0.3 },
+        "saucerInterval": 15,
+        "saucerFireRate": 2.0,
+        "biome": "emerald-rift",
+        "objective": { "kind": "destroy_all", "label": "Despejar sector" },
+        "fields": [
+          { "kind": "nebula", "x": 215, "y": 210, "radius": 108, "strength": 1.6, "nebulaKind": "drag" },
+          { "kind": "nebula", "x": 585, "y": 195, "radius": 102, "strength": 1.0, "nebulaKind": "blind" },
+          { "kind": "nebula", "x": 265, "y": 395, "radius": 90, "strength": 1.2, "nebulaKind": "volatile" },
+          { "kind": "nebula", "x": 575, "y": 385, "radius": 90, "strength": 1.2, "nebulaKind": "volatile" }
+        ],
+        "enemies": [
+          { "kind": "kamikaze", "count": 1 }
+        ]
+      },
+      {
+        "level": 5,
+        "name": "Agujeros negros",
+        "family": "space",
+        "subtitle": "Pozos gravitatorios que curvan trayectorias y disparos",
+        "tags": ["Gravedad", "Órbita"],
+        "largeCount": 4,
+        "speedScale": 1.02,
+        "variantWeights": { "rock": 0.35, "iron": 0.35, "crystal": 0.3 },
+        "saucerInterval": 16,
+        "saucerFireRate": 1.9,
+        "biome": "void-violet",
+        "objective": { "kind": "destroy_all", "label": "Despejar sector" },
+        "fields": [
+          { "kind": "gravity", "x": 215, "y": 270, "radius": 185, "strength": 240 },
+          { "kind": "gravity", "x": 595, "y": 260, "radius": 165, "strength": 210 }
+        ]
+      },
+      {
+        "level": 6,
+        "name": "Invasión alienígena",
+        "family": "enemies",
+        "subtitle": "Interceptores predictivos, francotiradores y kamikazes",
+        "tags": ["Interceptor", "Francotirador"],
+        "largeCount": 2,
+        "speedScale": 1.05,
+        "variantWeights": { "rock": 0.5, "iron": 0.3, "crystal": 0.2 },
+        "saucerInterval": 13,
+        "saucerFireRate": 1.75,
+        "biome": "cobalt-nebula",
+        "objective": { "kind": "destroy_all", "label": "Eliminar flota" },
+        "enemies": [
+          { "kind": "interceptor", "count": 2 },
+          { "kind": "sniper", "count": 1 },
+          { "kind": "kamikaze", "count": 1 }
+        ]
+      },
+      {
+        "level": 7,
+        "name": "Enjambre biológico",
+        "family": "enemies",
+        "subtitle": "Organismos divisores que se multiplican al fragmentarse",
+        "tags": ["Divisor", "Enjambre"],
+        "largeCount": 2,
+        "speedScale": 1.08,
+        "variantWeights": { "rock": 0.2, "iron": 0.2, "crystal": 0.6 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "emerald-rift",
+        "objective": { "kind": "destroy_all", "label": "Purgar enjambre" },
+        "enemies": [
+          { "kind": "divisor", "count": 3 },
+          { "kind": "kamikaze", "count": 2 }
+        ]
+      },
+      {
+        "level": 8,
+        "name": "Drones de seguridad",
+        "family": "enemies",
+        "subtitle": "Torretas automáticas y patrullas de intercepción",
+        "tags": ["Torretas", "Kamikaze"],
+        "largeCount": 2,
+        "speedScale": 1.05,
+        "variantWeights": { "rock": 0.35, "iron": 0.5, "crystal": 0.15 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "deep-indigo",
+        "objective": { "kind": "sabotage", "label": "Neutralizar defensas" },
+        "interactables": [
+          { "kind": "turret", "x": 150, "y": 140, "radius": 18, "hp": 3, "fireInterval": 2.1 },
+          { "kind": "turret", "x": 650, "y": 140, "radius": 18, "hp": 3, "fireInterval": 2.2 },
+          { "kind": "turret", "x": 150, "y": 410, "radius": 18, "hp": 3, "fireInterval": 2.3 },
+          { "kind": "turret", "x": 650, "y": 410, "radius": 18, "hp": 3, "fireInterval": 2.0 }
+        ],
+        "enemies": [
+          { "kind": "interceptor", "count": 1 },
+          { "kind": "kamikaze", "count": 2 }
+        ]
+      },
+      {
+        "level": 9,
+        "name": "Cazadores invisibles",
+        "family": "enemies",
+        "subtitle": "Naves camufladas visibles solo al disparar o acercarse",
+        "tags": ["Sigilo", "Francotirador"],
+        "largeCount": 3,
+        "speedScale": 1.1,
+        "variantWeights": { "rock": 0.4, "iron": 0.2, "crystal": 0.4 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "void-violet",
+        "objective": { "kind": "destroy_all", "label": "Cazar acechadores" },
+        "enemies": [
+          { "kind": "cloaked", "count": 3 },
+          { "kind": "sniper", "count": 1 }
+        ]
+      },
+      {
+        "level": 10,
+        "name": "Leviatán espacial",
+        "family": "enemies",
+        "subtitle": "Destruye los 4 órganos vulnerables del titán",
+        "tags": ["Jefe multiparte", "Órganos"],
+        "largeCount": 2,
+        "speedScale": 1.0,
+        "variantWeights": { "rock": 0.3, "iron": 0.2, "crystal": 0.5 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "solar-ember",
+        "objective": { "kind": "boss_parts", "label": "Órganos del Leviatán" },
+        "rules": {
+          "hasLeviathan": true,
+          "leviathanPartHp": 5
+        }
+      },
+      {
+        "level": 11,
+        "name": "Estación abandonada",
+        "family": "structures",
+        "subtitle": "Módulos destructibles, reactores y torretas internas",
+        "tags": ["Módulos", "Reactores"],
+        "largeCount": 3,
+        "speedScale": 1.05,
+        "variantWeights": { "rock": 0.3, "iron": 0.55, "crystal": 0.15 },
+        "saucerInterval": 15,
+        "saucerFireRate": 1.9,
+        "biome": "deep-indigo",
+        "objective": { "kind": "destroy_all", "label": "Despejar estación" },
+        "structures": [
+          { "kind": "wall", "x": 270, "y": 175, "radius": 28, "hp": 5, "destructible": true },
+          { "kind": "wall", "x": 530, "y": 175, "radius": 28, "hp": 5, "destructible": true },
+          { "kind": "wall", "x": 270, "y": 370, "radius": 28, "hp": 5, "destructible": true },
+          { "kind": "wall", "x": 530, "y": 370, "radius": 28, "hp": 5, "destructible": true }
+        ],
+        "interactables": [
+          { "kind": "reactor", "x": 140, "y": 270, "radius": 20, "hp": 2, "blastRadius": 135 },
+          { "kind": "reactor", "x": 660, "y": 270, "radius": 20, "hp": 2, "blastRadius": 135 },
+          { "kind": "turret", "x": 400, "y": 95, "radius": 18, "hp": 3, "fireInterval": 2.2 }
+        ]
+      },
+      {
+        "level": 12,
+        "name": "Fortaleza orbital",
+        "family": "structures",
+        "subtitle": "Desactiva los generadores de escudo antes de atacar el núcleo",
+        "tags": ["Generadores", "Núcleo"],
+        "largeCount": 2,
+        "speedScale": 1.06,
+        "variantWeights": { "rock": 0.25, "iron": 0.55, "crystal": 0.2 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "solar-ember",
+        "objective": { "kind": "sabotage", "label": "Sabotear fortaleza" },
+        "structures": [
+          { "kind": "wall", "x": 255, "y": 185, "radius": 24, "hp": 6, "destructible": false },
+          { "kind": "wall", "x": 545, "y": 185, "radius": 24, "hp": 6, "destructible": false }
+        ],
+        "interactables": [
+          { "kind": "core", "x": 400, "y": 115, "radius": 28, "hp": 6 },
+          { "kind": "generator", "x": 165, "y": 145, "radius": 19, "hp": 3 },
+          { "kind": "generator", "x": 635, "y": 145, "radius": 19, "hp": 3 },
+          { "kind": "turret", "x": 190, "y": 400, "radius": 18, "hp": 3, "fireInterval": 2.3 },
+          { "kind": "turret", "x": 610, "y": 400, "radius": 18, "hp": 3, "fireInterval": 2.3 }
+        ]
+      },
+      {
+        "level": 13,
+        "name": "Planeta fragmentado",
+        "family": "structures",
+        "subtitle": "Placas planetarias móviles que sirven de cobertura",
+        "tags": ["Placas móviles", "Francotirador"],
+        "largeCount": 4,
+        "speedScale": 1.1,
+        "variantWeights": { "rock": 0.45, "iron": 0.4, "crystal": 0.15 },
+        "saucerInterval": 14,
+        "saucerFireRate": 1.85,
+        "biome": "amber-dust",
+        "objective": { "kind": "destroy_all", "label": "Despejar órbita" },
+        "structures": [
+          { "kind": "planet_chunk", "x": 190, "y": 180, "radius": 34, "hp": 8, "destructible": false, "vx": 22, "vy": 10 },
+          { "kind": "planet_chunk", "x": 610, "y": 350, "radius": 36, "hp": 8, "destructible": false, "vx": -20, "vy": -12 },
+          { "kind": "planet_chunk", "x": 580, "y": 130, "radius": 28, "hp": 8, "destructible": false, "vx": -14, "vy": 16 }
+        ],
+        "enemies": [
+          { "kind": "sniper", "count": 2 }
+        ]
+      },
+      {
+        "level": 14,
+        "name": "Campo de minas",
+        "family": "structures",
+        "subtitle": "Reacciones en cadena por proximidad e impacto",
+        "tags": ["Minas en cadena", "Reactores"],
+        "largeCount": 4,
+        "speedScale": 1.08,
+        "variantWeights": { "rock": 0.35, "iron": 0.4, "crystal": 0.25 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "solar-ember",
+        "objective": { "kind": "destroy_all", "label": "Detonar campo" },
+        "interactables": [
+          { "kind": "mine", "x": 190, "y": 150, "radius": 15, "hp": 1, "blastRadius": 115, "moving": false },
+          { "kind": "mine", "x": 270, "y": 170, "radius": 15, "hp": 1, "blastRadius": 115, "moving": true },
+          { "kind": "mine", "x": 540, "y": 160, "radius": 15, "hp": 1, "blastRadius": 115, "moving": false },
+          { "kind": "mine", "x": 620, "y": 215, "radius": 15, "hp": 1, "blastRadius": 115, "moving": true },
+          { "kind": "mine", "x": 195, "y": 390, "radius": 15, "hp": 1, "blastRadius": 115, "moving": true },
+          { "kind": "mine", "x": 605, "y": 390, "radius": 15, "hp": 1, "blastRadius": 115, "moving": false },
+          { "kind": "reactor", "x": 400, "y": 105, "radius": 19, "hp": 2, "blastRadius": 135 }
+        ],
+        "enemies": [
+          { "kind": "kamikaze", "count": 2 }
+        ]
+      },
+      {
+        "level": 15,
+        "name": "Desguace magnético",
+        "family": "structures",
+        "subtitle": "Imanes que invierten polaridad periódicamente",
+        "tags": ["Imán +/−", "Chatarra"],
+        "largeCount": 4,
+        "speedScale": 1.12,
+        "variantWeights": { "rock": 0.15, "iron": 0.7, "crystal": 0.15 },
+        "saucerInterval": 15,
+        "saucerFireRate": 1.8,
+        "biome": "cobalt-nebula",
+        "objective": { "kind": "destroy_all", "label": "Despejar desguace" },
+        "fields": [
+          { "kind": "magnet", "x": 225, "y": 265, "radius": 180, "strength": 240, "polarity": 1, "invertInterval": 5.0 },
+          { "kind": "magnet", "x": 575, "y": 265, "radius": 180, "strength": 240, "polarity": -1, "invertInterval": 5.0 }
+        ],
+        "structures": [
+          { "kind": "wreck", "x": 400, "y": 110, "radius": 24, "hp": 3, "destructible": true }
+        ],
+        "enemies": [
+          { "kind": "interceptor", "count": 1 }
+        ]
+      },
+      {
+        "level": 16,
+        "name": "Distorsión temporal",
+        "family": "physics",
+        "subtitle": "Zonas lentas (0.4×) y aceleradas (1.65×) para balas y naves",
+        "tags": ["Tiempo lento", "Aceleración"],
+        "largeCount": 4,
+        "speedScale": 1.12,
+        "variantWeights": { "rock": 0.3, "iron": 0.25, "crystal": 0.45 },
+        "saucerInterval": 14,
+        "saucerFireRate": 1.75,
+        "biome": "void-violet",
+        "objective": { "kind": "destroy_all", "label": "Estabilizar sector" },
+        "fields": [
+          { "kind": "time_zone", "x": 205, "y": 270, "radius": 145, "strength": 1, "dtScale": 0.4 },
+          { "kind": "time_zone", "x": 595, "y": 270, "radius": 145, "strength": 1, "dtScale": 1.65 }
+        ],
+        "enemies": [
+          { "kind": "interceptor", "count": 1 },
+          { "kind": "sniper", "count": 1 }
+        ]
+      },
+      {
+        "level": 17,
+        "name": "Universo espejo",
+        "family": "physics",
+        "subtitle": "Superficies reflectantes y drones que imitan tu vuelo",
+        "tags": ["Reflectores", "Dron espejo"],
+        "largeCount": 3,
+        "speedScale": 1.1,
+        "variantWeights": { "rock": 0.2, "iron": 0.2, "crystal": 0.6 },
+        "saucerInterval": 0,
+        "saucerFireRate": 0,
+        "biome": "cobalt-nebula",
+        "objective": { "kind": "destroy_all", "label": "Quebrar el espejo" },
+        "structures": [
+          { "kind": "reflector", "x": 185, "y": 180, "radius": 30, "hp": 10, "destructible": false },
+          { "kind": "reflector", "x": 615, "y": 180, "radius": 30, "hp": 10, "destructible": false },
+          { "kind": "reflector", "x": 400, "y": 425, "radius": 32, "hp": 10, "destructible": false }
+        ],
+        "enemies": [
+          { "kind": "mirror", "count": 2 }
+        ]
+      },
+      {
+        "level": 18,
+        "name": "Tormenta solar",
+        "family": "physics",
+        "subtitle": "Resiste las llamaradas cubriéndote tras los escudos",
+        "tags": ["Llamaradas", "Cobertura"],
+        "largeCount": 3,
+        "speedScale": 1.18,
+        "variantWeights": { "rock": 0.35, "iron": 0.4, "crystal": 0.25 },
+        "saucerInterval": 14,
+        "saucerFireRate": 1.8,
+        "biome": "solar-ember",
+        "objective": { "kind": "survival", "label": "Sobrevivir tormenta", "targetSeconds": 28 },
+        "structures": [
+          { "kind": "wall", "x": 225, "y": 270, "radius": 32, "hp": 12, "destructible": false },
+          { "kind": "wall", "x": 575, "y": 270, "radius": 32, "hp": 12, "destructible": false },
+          { "kind": "wall", "x": 400, "y": 115, "radius": 28, "hp": 12, "destructible": false }
+        ],
+        "enemies": [
+          { "kind": "kamikaze", "count": 1 }
+        ],
+        "rules": {
+          "solarStormInterval": 6.5
+        }
+      },
+      {
+        "level": 19,
+        "name": "Portal dimensional",
+        "family": "physics",
+        "subtitle": "Dos pares de portales enlazados para nave, balas y enemigos",
+        "tags": ["Portales", "Salto"],
+        "largeCount": 4,
+        "speedScale": 1.16,
+        "variantWeights": { "rock": 0.25, "iron": 0.25, "crystal": 0.5 },
+        "saucerInterval": 13,
+        "saucerFireRate": 1.7,
+        "biome": "emerald-rift",
+        "objective": { "kind": "destroy_all", "label": "Cruzar y despejar" },
+        "portals": [
+          { "pairId": 1, "ax": 135, "ay": 135, "bx": 665, "by": 405, "radius": 26 },
+          { "pairId": 2, "ax": 665, "ay": 135, "bx": 135, "by": 405, "radius": 26 }
+        ],
+        "enemies": [
+          { "kind": "interceptor", "count": 2 },
+          { "kind": "divisor", "count": 1 }
+        ]
+      },
+      {
+        "level": 20,
+        "name": "Espacio fracturado",
+        "family": "physics",
+        "subtitle": "Convergencia total: obstáculos cambiantes, gravedad y portales",
+        "tags": ["Fractura", "Convergencia"],
+        "largeCount": 3,
+        "speedScale": 1.24,
+        "variantWeights": { "rock": 0.2, "iron": 0.35, "crystal": 0.45 },
+        "saucerInterval": 13,
+        "saucerFireRate": 1.6,
+        "biome": "void-violet",
+        "objective": { "kind": "destroy_all", "label": "Victoria final" },
+        "fields": [
+          { "kind": "gravity", "x": 400, "y": 115, "radius": 150, "strength": 190 },
+          { "kind": "time_zone", "x": 400, "y": 430, "radius": 125, "strength": 1, "dtScale": 0.5 }
+        ],
+        "portals": [
+          { "pairId": 1, "ax": 125, "ay": 270, "bx": 675, "by": 270, "radius": 26 }
+        ],
+        "structures": [
+          { "kind": "reflector", "x": 240, "y": 175, "radius": 26, "hp": 10, "destructible": false },
+          { "kind": "reflector", "x": 560, "y": 365, "radius": 26, "hp": 10, "destructible": false }
+        ],
+        "interactables": [
+          { "kind": "mine", "x": 235, "y": 380, "radius": 15, "hp": 1, "blastRadius": 120, "moving": true },
+          { "kind": "reactor", "x": 570, "y": 160, "radius": 20, "hp": 2, "blastRadius": 130 }
+        ],
+        "enemies": [
+          { "kind": "cloaked", "count": 1 },
+          { "kind": "interceptor", "count": 1 },
+          { "kind": "sniper", "count": 1 }
+        ],
+        "rules": {
+          "fractureInterval": 6.0
+        }
+      }
     ]
   }
 }

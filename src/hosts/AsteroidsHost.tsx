@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Flame,
+  Grid2x2,
   Pause,
   Play,
   RotateCcw,
   Shield,
   Sparkles,
+  Star,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -22,7 +24,8 @@ import {
 import { CanvasRenderer } from '@tiny-aster/renderer-canvas';
 import { AsteroidsGame } from '../games/asteroids/AsteroidsGame';
 import { registerAsteroidsVisuals } from '../games/asteroids/rendering/AsteroidsCanvasVisuals';
-import type { AsteroidsComponentRegistry } from '../games/asteroids/types/components';
+import type { AsteroidsComponentRegistry, AsteroidsPlayMode } from '../games/asteroids/types/components';
+import type { AsteroidsLevelConfig, ScenarioFamily } from '../games/asteroids/types/config';
 import type { AsteroidsStateSnapshot } from '../games/asteroids/types/state';
 
 class HostWebAudioPlayer implements IAudioPlayer {
@@ -34,7 +37,9 @@ class HostWebAudioPlayer implements IAudioPlayer {
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
@@ -52,10 +57,16 @@ class HostWebAudioPlayer implements IAudioPlayer {
   public playBGM(): void {}
   public stopBGM(): void {}
   public pauseBGM(): void {}
-  public setMasterVolume(v: number): void { this.masterVolume = Math.max(0, Math.min(1, v)); }
-  public setSFXVolume(v: number): void { this.sfxVolume = Math.max(0, Math.min(1, v)); }
+  public setMasterVolume(v: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, v));
+  }
+  public setSFXVolume(v: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, v));
+  }
   public setBGMVolume(): void {}
-  public playSpatialSFX(id: string): void { this.playSFX(id); }
+  public playSpatialSFX(id: string): void {
+    this.playSFX(id);
+  }
 
   public playSFX(id: string, options?: { volume?: number; pitchRange?: number }): void {
     const ctx = this.ensureContext();
@@ -64,7 +75,9 @@ class HostWebAudioPlayer implements IAudioPlayer {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const vol = (options?.volume ?? 0.5) * this.masterVolume * this.sfxVolume * 0.2;
-    const jitter = options?.pitchRange ? 1 + (((Math.floor(now * 1000) % 17) - 8) / 8) * options.pitchRange : 1;
+    const jitter = options?.pitchRange
+      ? 1 + (((Math.floor(now * 1000) % 17) - 8) / 8) * options.pitchRange
+      : 1;
 
     switch (id) {
       case 'laser':
@@ -136,27 +149,88 @@ class HostWebAudioPlayer implements IAudioPlayer {
 }
 
 type UiShellState = 'title' | 'playing' | 'paused' | 'gameover';
+type FamilyFilter = 'all' | ScenarioFamily;
+
+const PROGRESS_KEY = 'asteroids_ecs_progress_v1';
+
+interface HostProgress {
+  bestCampaignLevel: number;
+  starsByLevel: Record<number, number>;
+}
+
+function loadProgress(): HostProgress {
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_KEY);
+    if (!raw) return { bestCampaignLevel: 1, starsByLevel: {} };
+    const parsed = JSON.parse(raw) as Partial<HostProgress>;
+    return {
+      bestCampaignLevel:
+        typeof parsed.bestCampaignLevel === 'number' && parsed.bestCampaignLevel >= 1
+          ? Math.min(20, Math.trunc(parsed.bestCampaignLevel))
+          : 1,
+      starsByLevel: parsed.starsByLevel && typeof parsed.starsByLevel === 'object' ? parsed.starsByLevel : {},
+    };
+  } catch {
+    return { bestCampaignLevel: 1, starsByLevel: {} };
+  }
+}
+
+function saveProgress(next: HostProgress): void {
+  try {
+    window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const FAMILY_LABELS: Record<FamilyFilter, string> = {
+  all: 'Todos',
+  space: 'Espacio',
+  enemies: 'Enemigos',
+  structures: 'Estructuras',
+  physics: 'Física',
+};
+
+const OBJECTIVE_SHORT: Record<AsteroidsLevelConfig['objective']['kind'], string> = {
+  destroy_all: 'Aniquilación',
+  sabotage: 'Sabotaje',
+  survival: 'Supervivencia',
+  boss_parts: 'Jefe',
+};
 
 const INITIAL_HUD: AsteroidsStateSnapshot = {
   phase: 'playing',
+  mode: 'campaign',
   score: 0,
   bestScore: 0,
   lives: 3,
   maxLives: 3,
   level: 1,
-  maxLevels: 10,
-  levelName: 'Cinturón Exterior',
+  maxLevels: 20,
+  levelName: 'Cementerio espacial',
+  levelSubtitle: 'Restos de naves destructibles y reactores explosivos',
+  family: 'space',
   biome: 'deep-indigo',
+  objectiveKind: 'destroy_all',
+  objectiveLabel: 'Despejar sector',
+  objectiveProgress: 0,
+  objectiveTarget: 3,
+  survivalRemaining: 0,
   combo: 0,
   multiplier: 1,
   shieldEnergy: 100,
   shieldMax: 100,
   shieldActive: false,
   hyperspaceCooldown: 0,
-  asteroidsRemaining: 4,
+  asteroidsRemaining: 3,
+  enemiesRemaining: 0,
+  interactablesRemaining: 2,
   asteroidsDestroyed: 0,
   saucersDestroyed: 0,
+  enemiesDestroyed: 0,
   shardsCollected: 0,
+  lastStars: 0,
+  solarPhase: 'calm',
   elapsedTime: 0,
   tick: 0,
   entityCount: 0,
@@ -177,6 +251,19 @@ export interface AsteroidsHostProps {
   onToggleMute: () => void;
 }
 
+function renderStars(count: number, size = 'h-3 w-3') {
+  return (
+    <span className="inline-flex items-center gap-0.5" aria-label={`${count} de 3 estrellas`}>
+      {[1, 2, 3].map((n) => (
+        <Star
+          key={n}
+          className={`${size} ${n <= count ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#334155]'}`}
+        />
+      ))}
+    </span>
+  );
+}
+
 export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<AsteroidsGame | null>(null);
@@ -186,6 +273,11 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
 
   const [shellState, setShellState] = useState<UiShellState>('title');
   const [hud, setHud] = useState<AsteroidsStateSnapshot>(INITIAL_HUD);
+  const [scenarios, setScenarios] = useState<readonly AsteroidsLevelConfig[]>([]);
+  const [playMode, setPlayMode] = useState<AsteroidsPlayMode>('free');
+  const [familyFilter, setFamilyFilter] = useState<FamilyFilter>('all');
+  const [selectedLevel, setSelectedLevel] = useState<number>(1);
+  const [progress, setProgress] = useState<HostProgress>(() => loadProgress());
   const [savedSnapshot, setSavedSnapshot] = useState<SavedSnapshot | null>(null);
   const [currentHash, setCurrentHash] = useState<string>('—');
 
@@ -205,6 +297,16 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const params = new URLSearchParams(window.location.search);
+    const autostart = params.get('autostart') === '1';
+    const rawScenario = Number(params.get('scenario') ?? '1');
+    const initialScenario =
+      Number.isFinite(rawScenario) && rawScenario >= 1 ? Math.min(20, Math.trunc(rawScenario)) : 1;
+    const initialMode: AsteroidsPlayMode = params.get('mode') === 'campaign' ? 'campaign' : 'free';
+
+    setSelectedLevel(initialScenario);
+    setPlayMode(initialMode);
+
     const audio = new HostWebAudioPlayer();
     audio.setMuted(muted);
     audioRef.current = audio;
@@ -219,21 +321,39 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
       canvas,
       headless: false,
       manualLoop: false,
+      initialScenario,
+      playMode: initialMode,
     });
     gameRef.current = game;
-
-    const autostart =
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('autostart') === '1';
+    setScenarios(game.getScenarios());
 
     let disposed = false;
     let unsubscribeRender: (() => void) | null = null;
+    let unsubscribeCleared: (() => void) | null = null;
 
     void game.init().then(() => {
       if (disposed) {
         game.destroy();
         return;
       }
+
+      unsubscribeCleared = game.getWorld().getEventBus()?.on('asteroids:scenario_cleared', (evt) => {
+        setProgress((prev) => {
+          const prevStars = prev.starsByLevel[evt.level] ?? 0;
+          const nextStars = Math.max(prevStars, evt.stars);
+          const nextBestLevel =
+            evt.mode === 'campaign'
+              ? Math.min(20, Math.max(prev.bestCampaignLevel, evt.level + 1))
+              : prev.bestCampaignLevel;
+          const next: HostProgress = {
+            bestCampaignLevel: nextBestLevel,
+            starsByLevel: { ...prev.starsByLevel, [evt.level]: nextStars },
+          };
+          saveProgress(next);
+          return next;
+        });
+      }) ?? null;
+
       renderer.render(game.getWorld(), ctx);
       unsubscribeRender = game.getGameLoop().subscribeRender(() => {
         if (!disposed) {
@@ -266,6 +386,7 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
       disposed = true;
       window.clearInterval(hudTimer);
       unsubscribeRender?.();
+      unsubscribeCleared?.();
       game.destroy();
       gameRef.current = null;
       audioRef.current = null;
@@ -273,15 +394,37 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seed]);
 
+  const launchScenario = useCallback(
+    (level: number, mode: AsteroidsPlayMode) => {
+      const game = gameRef.current;
+      if (!game) return;
+      (document.activeElement as HTMLElement | null)?.blur();
+      game.getTouchInput().reset();
+      setSelectedLevel(level);
+      setPlayMode(mode);
+      void game.selectScenario(level, mode).then(() => {
+        game.resume();
+        setShell('playing');
+        setHud(game.getGameState());
+        setCurrentHash('—');
+        canvasRef.current?.focus();
+      });
+    },
+    [setShell],
+  );
+
   const handleStart = useCallback(() => {
+    const startLvl = playMode === 'campaign' ? 1 : selectedLevel;
+    launchScenario(startLvl, playMode);
+  }, [launchScenario, playMode, selectedLevel]);
+
+  const handleOpenSelector = useCallback(() => {
     const game = gameRef.current;
-    if (!game) return;
-    (document.activeElement as HTMLElement | null)?.blur();
-    game.getTouchInput().reset();
-    game.resume();
-    setShell('playing');
-    setHud(game.getGameState());
-    canvasRef.current?.focus();
+    if (game) {
+      game.pause();
+      game.getTouchInput().reset();
+    }
+    setShell('title');
   }, [setShell]);
 
   const handlePauseToggle = useCallback(() => {
@@ -299,18 +442,8 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
   }, [setShell]);
 
   const handleRestart = useCallback(() => {
-    const game = gameRef.current;
-    if (!game) return;
-    (document.activeElement as HTMLElement | null)?.blur();
-    game.getTouchInput().reset();
-    void game.restart(seed).then(() => {
-      game.resume();
-      setShell('playing');
-      setHud(game.getGameState());
-      setCurrentHash('—');
-      canvasRef.current?.focus();
-    });
-  }, [seed, setShell]);
+    launchScenario(hud.level, hud.mode);
+  }, [hud.level, hud.mode, launchScenario]);
 
   const handleSaveSnapshot = useCallback(() => {
     const game = gameRef.current;
@@ -331,7 +464,6 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
     setHud(game.getGameState());
   }, [savedSnapshot]);
 
-  // Keyboard bindings bridged strictly to TouchInputState
   useEffect(() => {
     const setBtn = (name: string, down: boolean) => {
       gameRef.current?.getTouchInput().setButton(name, down);
@@ -358,15 +490,18 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
         return;
       }
 
-      if (e.code in keyToButton) {
+      if (e.code in keyToButton && shellStateRef.current === 'playing') {
         e.preventDefault();
       }
 
-      if (shellStateRef.current === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
+      if (shellStateRef.current === 'title' && e.code === 'Enter') {
         e.preventDefault();
         handleStart();
         return;
@@ -427,13 +562,27 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
     onPointerCancel: () => gameRef.current?.getTouchInput().setButton(btn, false),
   });
 
+  const filteredScenarios = useMemo(() => {
+    if (familyFilter === 'all') return scenarios;
+    return scenarios.filter((s) => s.family === familyFilter);
+  }, [familyFilter, scenarios]);
+
+  const totalStars = useMemo(
+    () => Object.values(progress.starsByLevel).reduce((sum, n) => sum + (Number.isFinite(n) ? n : 0), 0),
+    [progress.starsByLevel],
+  );
+
   const shieldPct = Math.round((hud.shieldEnergy / Math.max(1, hud.shieldMax)) * 100);
+  const objectiveReadout =
+    hud.objectiveKind === 'survival'
+      ? `${hud.survivalRemaining.toFixed(1)}s`
+      : `${Math.min(hud.objectiveProgress, hud.objectiveTarget)}/${hud.objectiveTarget}`;
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col p-4 lg:p-6 overflow-y-auto">
+    <main className="flex min-h-0 flex-1 flex-col p-4 lg:p-5 overflow-y-auto">
       {/* Compact top readout strip */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9AA4B2]">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="mb-3 shrink-0 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9AA4B2]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>
             Puntos{' '}
             <strong className="ml-1 font-mono text-base font-bold text-[#F0F3F7] tabular-nums">
@@ -442,9 +591,16 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
           </span>
           <span aria-hidden="true" className="text-[#364152]">·</span>
           <span>
-            Nivel{' '}
+            Escenario{' '}
             <strong className="ml-1 font-mono text-sm font-semibold text-[#38BDF8] tabular-nums">
               {hud.level}/{hud.maxLevels} · {hud.levelName}
+            </strong>
+          </span>
+          <span aria-hidden="true" className="text-[#364152]">·</span>
+          <span>
+            {hud.objectiveLabel}{' '}
+            <strong className="ml-1 font-mono text-sm font-semibold text-[#F59E0B] tabular-nums">
+              {objectiveReadout}
             </strong>
           </span>
           <span aria-hidden="true" className="text-[#364152]">·</span>
@@ -462,14 +618,36 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
               </span>
             </>
           )}
+          {hud.solarPhase !== 'calm' && (
+            <>
+              <span aria-hidden="true" className="text-[#364152]">·</span>
+              <span className="font-mono font-semibold uppercase tracking-wide text-[#F43F5E]">
+                {hud.solarPhase === 'warn' ? 'Alerta solar' : 'Tormenta solar'}
+              </span>
+            </>
+          )}
         </div>
 
-        <div className="flex items-center gap-3 font-mono text-[11px] text-[#7C8696] tabular-nums">
+        <div className="flex items-center gap-2 font-mono text-[11px] text-[#7C8696] tabular-nums">
           <span>Seed {seed}</span>
           <span>·</span>
           <span>Tick {hud.tick}</span>
           <span>·</span>
           <span>{hud.entityCount} ent.</span>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Selector de escenarios"
+            title="Selector de escenarios"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              handleOpenSelector();
+            }}
+            className="inline-flex h-7 items-center gap-1 rounded border border-[#2A3240] px-2 text-[#CBD5E1] hover:bg-[#1F2733]"
+          >
+            <Grid2x2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline font-sans">Escenarios</span>
+          </button>
           <button
             type="button"
             tabIndex={-1}
@@ -499,8 +677,8 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
       </div>
 
       {/* Live CanvasRenderer viewport */}
-      <div className="flex flex-1 min-h-[260px] items-center justify-center">
-        <div className="relative w-full max-w-[920px] aspect-[800/540] rounded-lg border border-[#263244] bg-[#060913] overflow-hidden">
+      <div className="flex flex-1 min-h-0 w-full items-center justify-center overflow-hidden">
+        <div className="relative h-full max-h-[calc(100vh-190px)] max-w-full aspect-[800/540] rounded-lg border border-[#263244] bg-[#060913] overflow-hidden">
           <canvas
             ref={canvasRef}
             data-testid="portable-asteroids-canvas"
@@ -533,61 +711,169 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
             </div>
           )}
 
-          {/* Wave clear banner */}
+          {/* Scenario entry / cleared banner */}
           {shellState === 'playing' && hud.phase === 'wave_clear' && (
-            <div className="pointer-events-none absolute inset-x-0 top-6 flex justify-center">
-              <div className="rounded border border-[#38BDF8]/50 bg-[#060913]/85 px-5 py-2 text-center">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#060913]/72 px-4">
+              <div className="w-full max-w-sm rounded-lg border border-[#38BDF8]/45 bg-[#0F172A] p-5 text-center">
                 <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#38BDF8]">
                   Sector despejado
                 </div>
-                <div className="font-display text-xl font-bold text-[#F8FAFC]">
-                  Nivel {hud.level} completado
-                </div>
+                <h2 className="mt-1 font-display text-2xl font-bold text-[#F8FAFC]">
+                  {hud.level}. {hud.levelName}
+                </h2>
+                <div className="mt-3 flex justify-center">{renderStars(hud.lastStars || 1, 'h-5 w-5')}</div>
+                <p className="mt-2 font-mono text-xs text-[#94A3B8] tabular-nums">
+                  Puntos {Math.round(hud.score)} · {hud.mode === 'free' ? 'Modo libre' : 'Siguiente sector en breve'}
+                </p>
+                {hud.mode === 'free' && (
+                  <div className="mt-5 flex flex-col gap-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRestart}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#334155] px-3 py-2 text-xs font-medium text-[#E2E8F0] hover:bg-[#1E293B]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Repetir</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => launchScenario(Math.min(hud.maxLevels, hud.level + 1), 'free')}
+                        disabled={hud.level >= hud.maxLevels}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#38BDF8] px-3 py-2 text-xs font-bold text-[#060913] hover:bg-[#7DD3FC] disabled:opacity-40"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        <span>Siguiente</span>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenSelector}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#2A3240] px-3 py-2 text-xs font-medium text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#E2E8F0]"
+                    >
+                      <Grid2x2 className="h-3.5 w-3.5" />
+                      <span>Elegir escenario</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* Title overlay */}
+          {/* Title & 20-Scenario Selector overlay */}
           {shellState === 'title' && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#060913]/45 px-6 text-center">
-              <svg
-                viewBox="0 0 360 74"
-                className="w-72 sm:w-80 drop-shadow-[0_4px_18px_rgba(56,189,248,0.35)]"
-                aria-hidden="true"
-              >
-                <polygon
-                  points="18,37 44,19 36,37 44,55"
-                  fill="#F8FAFC"
-                  stroke="#38BDF8"
-                  strokeWidth="2.5"
-                />
-                <text
-                  x="60"
-                  y="49"
-                  fill="#F8FAFC"
-                  fontFamily="system-ui, sans-serif"
-                  fontWeight="800"
-                  fontSize="40"
-                  letterSpacing="4"
-                >
-                  ASTEROIDS
-                </text>
-              </svg>
-              <p className="mt-1 text-xs font-mono uppercase tracking-[0.24em] text-[#7DD3FC]">
-                10 sectores · Tiny Aster ECS
-              </p>
-              <button
-                type="button"
-                data-start="true"
-                onClick={handleStart}
-                className="pointer-events-auto mt-6 inline-flex items-center gap-2 rounded-md bg-[#38BDF8] px-7 py-2.5 text-sm font-bold text-[#060913] hover:bg-[#7DD3FC] transition-colors cursor-pointer"
-              >
-                <Play className="h-4 w-4" />
-                <span>Empezar partida</span>
-              </button>
-              <p className="mt-6 text-[11px] font-mono text-[#94A3B8]">
-                A/D Girar · W Impulso · S Freno · Espacio Disparo · Shift Escudo · X Salto · P Pausa
-              </p>
+            <div className="absolute inset-0 flex flex-col bg-[#060913]/82 p-4 sm:p-5 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] pb-3">
+                <div>
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-wide text-[#F8FAFC]">
+                    ASTEROIDS <span className="text-[#38BDF8]">ECS</span>
+                  </h1>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#7DD3FC]">
+                    20 escenarios combinatorios · {totalStars}/60 estrellas
+                  </p>
+                </div>
+
+                {/* Segmented mode toggle: Free / Campaign */}
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex rounded-md border border-[#2A3240] bg-[#0F172A] p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setPlayMode('free')}
+                      className={`rounded px-3 py-1 font-medium transition-colors ${
+                        playMode === 'free'
+                          ? 'bg-[#38BDF8] text-[#060913]'
+                          : 'text-[#94A3B8] hover:text-[#E2E8F0]'
+                      }`}
+                    >
+                      Selector libre
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPlayMode('campaign')}
+                      className={`rounded px-3 py-1 font-medium transition-colors ${
+                        playMode === 'campaign'
+                          ? 'bg-[#38BDF8] text-[#060913]'
+                          : 'text-[#94A3B8] hover:text-[#E2E8F0]'
+                      }`}
+                    >
+                      Campaña 1→20
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    data-start="true"
+                    onClick={handleStart}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#F59E0B] px-4 py-1.5 text-xs font-bold text-[#060913] hover:bg-[#FBBF24] cursor-pointer"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>{playMode === 'campaign' ? 'Iniciar campaña' : `Jugar #${selectedLevel}`}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Family filter tabs */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(['all', 'space', 'enemies', 'structures', 'physics'] as FamilyFilter[]).map((fam) => (
+                    <button
+                      key={fam}
+                      type="button"
+                      onClick={() => setFamilyFilter(fam)}
+                      className={`rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        familyFilter === fam
+                          ? 'border-[#38BDF8] bg-[#38BDF8]/15 text-[#7DD3FC]'
+                          : 'border-[#263244] bg-[#0F172A]/60 text-[#94A3B8] hover:text-[#E2E8F0]'
+                      }`}
+                    >
+                      {FAMILY_LABELS[fam]}
+                    </button>
+                  ))}
+                </div>
+                <span className="hidden md:inline font-mono text-[10px] text-[#64748B]">
+                  A/D Girar · W Impulso · S Freno · Espacio Disparo · Shift Escudo · X Salto
+                </span>
+              </div>
+
+              {/* Scenario grid */}
+              <div className="mt-3 grid flex-1 min-h-0 grid-cols-2 sm:grid-cols-4 gap-2 overflow-y-auto pr-1">
+                {filteredScenarios.map((sc) => {
+                  const stars = progress.starsByLevel[sc.level] ?? 0;
+                  const active = selectedLevel === sc.level;
+                  return (
+                    <button
+                      key={sc.level}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLevel(sc.level);
+                        launchScenario(sc.level, playMode === 'campaign' ? 'campaign' : 'free');
+                      }}
+                      className={`flex flex-col justify-between rounded-md border p-2.5 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#38BDF8] bg-[#122033]'
+                          : 'border-[#243042] bg-[#0D131D]/90 hover:border-[#38BDF8]/60 hover:bg-[#131C2B]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono text-[11px] font-bold text-[#38BDF8] tabular-nums">
+                            {String(sc.level).padStart(2, '0')}
+                          </span>
+                          {renderStars(stars)}
+                        </div>
+                        <div className="mt-1 text-xs font-semibold text-[#F1F5F9] leading-tight">
+                          {sc.name}
+                        </div>
+                        <div className="mt-1 text-[10px] text-[#94A3B8] line-clamp-2 leading-snug">
+                          {sc.subtitle}
+                        </div>
+                      </div>
+                      <div className="mt-2 pt-1.5 border-t border-[#1E293B] text-[10px] font-mono text-[#7C8696] truncate">
+                        {OBJECTIVE_SHORT[sc.objective.kind]} · {sc.tags.join(' · ')}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -597,7 +883,7 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
               <div className="w-full max-w-xs rounded-lg border border-[#334155] bg-[#0F172A] p-6 text-center">
                 <h2 className="font-display text-2xl font-bold text-[#F8FAFC]">En pausa</h2>
                 <p className="mt-1 font-mono text-xs text-[#94A3B8] tabular-nums">
-                  Nivel {hud.level}/{hud.maxLevels} · Tick {hud.tick}
+                  {hud.level}/{hud.maxLevels} · {hud.levelName}
                 </p>
                 <div className="mt-5 flex flex-col gap-2.5">
                   <button
@@ -614,7 +900,15 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
                     className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#334155] px-4 py-2 text-sm font-medium text-[#E2E8F0] hover:bg-[#1E293B]"
                   >
                     <RotateCcw className="h-4 w-4" />
-                    <span>Reiniciar</span>
+                    <span>Reiniciar sector</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenSelector}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#2A3240] px-4 py-2 text-sm font-medium text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#E2E8F0]"
+                  >
+                    <Grid2x2 className="h-4 w-4" />
+                    <span>Elegir escenario</span>
                   </button>
                 </div>
               </div>
@@ -626,7 +920,7 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
             <div className="absolute inset-0 flex items-center justify-center bg-[#060913]/80 px-4">
               <div className="w-full max-w-sm rounded-lg border border-[#334155] bg-[#0F172A] p-6 text-center">
                 <h2 className="font-display text-2xl font-bold text-[#F8FAFC]">
-                  {hud.isVictory ? 'Victoria' : 'Fin de partida'}
+                  {hud.isVictory ? 'Campaña completada' : 'Fin de partida'}
                 </h2>
                 <div className="mt-4 grid grid-cols-3 gap-2 border-y border-[#1E293B] py-3">
                   <div>
@@ -636,27 +930,37 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#94A3B8]">Nivel</div>
+                    <div className="text-[11px] text-[#94A3B8]">Escenario</div>
                     <div className="mt-0.5 font-mono text-lg font-bold text-[#38BDF8] tabular-nums">
                       {hud.level}/{hud.maxLevels}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#94A3B8]">Rocas</div>
+                    <div className="text-[11px] text-[#94A3B8]">Bajas</div>
                     <div className="mt-0.5 font-mono text-lg font-bold text-[#F59E0B] tabular-nums">
-                      {hud.asteroidsDestroyed}
+                      {hud.asteroidsDestroyed + hud.enemiesDestroyed}
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  data-start="true"
-                  onClick={handleRestart}
-                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#38BDF8] px-4 py-2.5 text-sm font-bold text-[#060913] hover:bg-[#7DD3FC]"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>Jugar de nuevo</span>
-                </button>
+                <div className="mt-5 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    data-start="true"
+                    onClick={handleRestart}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#38BDF8] px-4 py-2.5 text-sm font-bold text-[#060913] hover:bg-[#7DD3FC]"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    <span>Reintentar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenSelector}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#2A3240] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[#1E293B]"
+                  >
+                    <Grid2x2 className="h-4 w-4" />
+                    <span>Elegir escenario</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -664,7 +968,7 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
       </div>
 
       {/* Snapshot verification toolbar */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
+      <div className="mt-3 shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
         <div className="font-mono text-[11px] tabular-nums">
           Hash: <span className="text-[#CBD5E1]">{currentHash}</span>
           {savedSnapshot && (
@@ -697,21 +1001,46 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
       {/* Compact touch controls (mobile only) */}
       <div className="mt-3 flex md:hidden items-center justify-between gap-2 border-t border-[#262D38] pt-3">
         <div className="flex items-center gap-1.5">
-          <button type="button" aria-label="Girar izquierda" {...holdBtn('left')} className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A3240] bg-[#161B22] text-[#F0F3F7]">
+          <button
+            type="button"
+            aria-label="Girar izquierda"
+            {...holdBtn('left')}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A3240] bg-[#161B22] text-[#F0F3F7]"
+          >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <button type="button" aria-label="Impulso" {...holdBtn('thrust')} className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A3240] bg-[#161B22] text-[#F0F3F7]">
+          <button
+            type="button"
+            aria-label="Impulso"
+            {...holdBtn('thrust')}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A3240] bg-[#161B22] text-[#F0F3F7]"
+          >
             <ChevronUp className="h-5 w-5" />
           </button>
-          <button type="button" aria-label="Girar derecha" {...holdBtn('right')} className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A3240] bg-[#161B22] text-[#F0F3F7]">
+          <button
+            type="button"
+            aria-label="Girar derecha"
+            {...holdBtn('right')}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A3240] bg-[#161B22] text-[#F0F3F7]"
+          >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
         <div className="flex items-center gap-1.5">
-          <button type="button" aria-label="Escudo" {...holdBtn('shield')} className="inline-flex h-11 items-center rounded-md border border-[#38BDF8]/50 bg-[#161B22] px-3 text-xs font-semibold text-[#38BDF8]">
+          <button
+            type="button"
+            aria-label="Escudo"
+            {...holdBtn('shield')}
+            className="inline-flex h-11 items-center rounded-md border border-[#38BDF8]/50 bg-[#161B22] px-3 text-xs font-semibold text-[#38BDF8]"
+          >
             Escudo
           </button>
-          <button type="button" aria-label="Disparar" {...holdBtn('fire')} className="inline-flex h-11 items-center gap-1 rounded-md bg-[#38BDF8] px-4 text-xs font-bold text-[#060913]">
+          <button
+            type="button"
+            aria-label="Disparar"
+            {...holdBtn('fire')}
+            className="inline-flex h-11 items-center gap-1 rounded-md bg-[#38BDF8] px-4 text-xs font-bold text-[#060913]"
+          >
             <Flame className="h-4 w-4" />
             <span>Fuego</span>
           </button>

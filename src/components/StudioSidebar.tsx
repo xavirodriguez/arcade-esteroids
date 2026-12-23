@@ -232,7 +232,7 @@ export function StudioSidebar({
                   Asteroids ECS
                 </div>
                 <div className="mt-0.5 text-[11px] text-[#7C8696] leading-snug truncate">
-                  10 sectores · BaseGame + Jest
+                  20 escenarios · BaseGame + Jest
                 </div>
               </div>
             </button>

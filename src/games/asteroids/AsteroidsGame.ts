@@ -17,25 +17,31 @@ import rawConfig from './config/asteroids.json';
 import {
   AsteroidsConfigSchema,
   type AsteroidsConfig,
+  type AsteroidsLevelConfig,
 } from './types/config';
-import type { AsteroidsComponentRegistry } from './types/components';
+import type { AsteroidsComponentRegistry, AsteroidsPlayMode } from './types/components';
 import type { AsteroidsEvents } from './types/events';
 import type { AsteroidsInputMap, AsteroidsStateSnapshot } from './types/state';
 import {
   createCameraEntity,
   createGameStateEntity,
   createPlayerEntity,
-  spawnInitialWave,
+  spawnInitialScenario,
 } from './EntityFactory';
 import { AsteroidsInputSystem } from './systems/AsteroidsInputSystem';
+import { AsteroidsEnvironmentSystem } from './systems/AsteroidsEnvironmentSystem';
 import { AsteroidsShipSystem } from './systems/AsteroidsShipSystem';
+import { AsteroidsEnemySystem } from './systems/AsteroidsEnemySystem';
 import { AsteroidsSaucerSystem } from './systems/AsteroidsSaucerSystem';
+import { AsteroidsInteractableSystem } from './systems/AsteroidsInteractableSystem';
 import { AsteroidsCollisionSystem } from './systems/AsteroidsCollisionSystem';
 import { AsteroidsRulesSystem } from './systems/AsteroidsRulesSystem';
 
 export interface AsteroidsGameOptions
   extends BaseGameConfig<AsteroidsComponentRegistry, AsteroidsEvents, AsteroidsInputMap> {
   configOverride?: Partial<AsteroidsConfig>;
+  initialScenario?: number;
+  playMode?: AsteroidsPlayMode;
 }
 
 const INPUT_BITS = {
@@ -56,6 +62,8 @@ export class AsteroidsGame extends BaseGame<
 > {
   public readonly gameConfig: AsteroidsConfig;
   public readonly touchInput: TouchInputState;
+  private currentScenario: number;
+  private playMode: AsteroidsPlayMode;
 
   constructor(options: AsteroidsGameOptions = {}) {
     super({
@@ -69,6 +77,11 @@ export class AsteroidsGame extends BaseGame<
     });
     this.gameConfig = parsed;
     this.touchInput = new TouchInputState();
+    this.currentScenario = Math.max(
+      1,
+      Math.min(parsed.waves.levels.length, Math.trunc(options.initialScenario ?? 1)),
+    );
+    this.playMode = options.playMode ?? 'campaign';
 
     this.world.setResource('AsteroidsConfig', this.gameConfig);
     this.world.setResource('TouchInputState', this.touchInput);
@@ -94,14 +107,26 @@ export class AsteroidsGame extends BaseGame<
       priority: 10,
     });
 
-    // Simulation phase (uses core PhysicsIntegrateSystem, replacing deprecated MovementSystem)
+    // Simulation phase
+    this.world.addSystem(new AsteroidsEnvironmentSystem(), {
+      phase: SystemPhase.Simulation,
+      priority: 14,
+    });
     this.world.addSystem(new AsteroidsShipSystem(), {
       phase: SystemPhase.Simulation,
       priority: 10,
     });
+    this.world.addSystem(new AsteroidsEnemySystem(), {
+      phase: SystemPhase.Simulation,
+      priority: 9,
+    });
     this.world.addSystem(new AsteroidsSaucerSystem(), {
       phase: SystemPhase.Simulation,
       priority: 8,
+    });
+    this.world.addSystem(new AsteroidsInteractableSystem(), {
+      phase: SystemPhase.Simulation,
+      priority: 7,
     });
     this.world.addSystem(new PhysicsIntegrateSystem(), {
       phase: SystemPhase.Simulation,
@@ -155,9 +180,9 @@ export class AsteroidsGame extends BaseGame<
 
   protected override async onInitializeEntities(): Promise<void> {
     createCameraEntity(this.world, this.gameConfig);
-    createGameStateEntity(this.world, this.gameConfig);
+    createGameStateEntity(this.world, this.gameConfig, this.currentScenario, this.playMode);
     createPlayerEntity(this.world, this.gameConfig);
-    spawnInitialWave(this.world, this.gameConfig, this.getSeed());
+    spawnInitialScenario(this.world, this.gameConfig, this.getSeed(), this.currentScenario);
   }
 
   protected override onApplyInputFrame(input: CompactInputFrame): void {
@@ -181,6 +206,28 @@ export class AsteroidsGame extends BaseGame<
     this.touchInput.reset();
   }
 
+  public async selectScenario(level: number, mode?: AsteroidsPlayMode): Promise<void> {
+    this.currentScenario = Math.max(
+      1,
+      Math.min(this.gameConfig.waves.levels.length, Math.trunc(level)),
+    );
+    if (mode) this.playMode = mode;
+    await this.restart(this.getSeed());
+  }
+
+  public setPlayMode(mode: AsteroidsPlayMode): void {
+    this.playMode = mode;
+    const states = this.world.query('AsteroidsGameState');
+    if (states.length > 0) {
+      const gs = this.world.getMutableComponent(states[0], 'AsteroidsGameState');
+      if (gs) gs.mode = mode;
+    }
+  }
+
+  public getScenarios(): readonly AsteroidsLevelConfig[] {
+    return this.gameConfig.waves.levels;
+  }
+
   public override getGameState(): AsteroidsStateSnapshot {
     const states = this.world.query('AsteroidsGameState');
     const gs = states.length > 0 ? this.world.getComponent(states[0], 'AsteroidsGameState') : undefined;
@@ -188,18 +235,30 @@ export class AsteroidsGame extends BaseGame<
     const players = this.world.query('AsteroidsPlayer');
     const player = players.length > 0 ? this.world.getComponent(players[0], 'AsteroidsPlayer') : undefined;
     const asteroidsRemaining = this.world.query('AsteroidsAsteroid').length;
+    const enemiesRemaining = this.world
+      .query('AsteroidsEnemy')
+      .filter((e) => this.world.getComponent(e, 'AsteroidsEnemy')?.kind !== 'leviathan_body').length;
+    const interactablesRemaining = this.world.query('AsteroidsInteractable').length;
 
     const phase = gs?.phase ?? 'playing';
     return {
       phase,
+      mode: gs?.mode ?? this.playMode,
       score: gs?.score ?? 0,
       bestScore: gs?.bestScore ?? 0,
       lives: gs?.lives ?? 0,
       maxLives: gs?.maxLives ?? this.gameConfig.player.startingLives,
-      level: gs?.level ?? 1,
-      maxLevels: gs?.maxLevels ?? this.gameConfig.waves.maxLevels,
+      level: gs?.level ?? this.currentScenario,
+      maxLevels: gs?.maxLevels ?? this.gameConfig.waves.levels.length,
       levelName: gs?.levelName ?? '',
+      levelSubtitle: gs?.levelSubtitle ?? '',
+      family: gs?.family ?? 'space',
       biome: gs?.biome ?? 'deep-indigo',
+      objectiveKind: gs?.objectiveKind ?? 'destroy_all',
+      objectiveLabel: gs?.objectiveLabel ?? 'Despejar sector',
+      objectiveProgress: gs?.objectiveProgress ?? 0,
+      objectiveTarget: gs?.objectiveTarget ?? 1,
+      survivalRemaining: gs?.survivalRemaining ?? 0,
       combo: combo?.combo ?? 0,
       multiplier: combo?.multiplier ?? 1,
       shieldEnergy: player?.shieldEnergy ?? 0,
@@ -207,9 +266,14 @@ export class AsteroidsGame extends BaseGame<
       shieldActive: player?.shieldActive ?? false,
       hyperspaceCooldown: player?.hyperspaceCooldown ?? 0,
       asteroidsRemaining,
+      enemiesRemaining,
+      interactablesRemaining,
       asteroidsDestroyed: gs?.asteroidsDestroyed ?? 0,
       saucersDestroyed: gs?.saucersDestroyed ?? 0,
+      enemiesDestroyed: gs?.enemiesDestroyed ?? 0,
       shardsCollected: gs?.shardsCollected ?? 0,
+      lastStars: gs?.lastStars ?? 0,
+      solarPhase: gs?.solarPhase ?? 'calm',
       elapsedTime: gs?.elapsedTime ?? 0,
       tick: this.world.tick,
       entityCount: this.world.entities.length,
