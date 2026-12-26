@@ -3,7 +3,7 @@ import {
   hashWorldSnapshot,
   type TouchInputState,
 } from '@tiny-aster/core';
-import { AsteroidsGame } from '../AsteroidsGame';
+import { AsteroidsGame, asteroidsGameDescriptor } from '../index';
 import rawConfig from '../config/asteroids.json';
 import { AsteroidsConfigSchema } from '../types/config';
 import {
@@ -109,6 +109,17 @@ describe('scenarioMath (pure deterministic helpers)', () => {
 });
 
 describe('AsteroidsGame (20-scenario combinatorial Tiny Aster ECS)', () => {
+  it('exposes a self-contained portable descriptor ready for single-line ArcadeGames registration', () => {
+    expect(asteroidsGameDescriptor.id).toBe('asteroids');
+    expect(asteroidsGameDescriptor.arena).toEqual({ width: 800, height: 540 });
+    expect(asteroidsGameDescriptor.scenarios).toHaveLength(20);
+    expect(() => asteroidsGameDescriptor.configSchema.parse(rawConfig)).not.toThrow();
+
+    const instance = asteroidsGameDescriptor.createGame({ headless: true, manualLoop: true, seed: 11 });
+    expect(instance).toBeInstanceOf(AsteroidsGame);
+    instance.destroy();
+  });
+
   it('validates asteroids.json with zod schema and defines 20 scenarios across 4 families', () => {
     const parsed = AsteroidsConfigSchema.parse(rawConfig);
     expect(parsed.waves.maxLevels).toBe(20);

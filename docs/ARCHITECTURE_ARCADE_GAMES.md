@@ -312,28 +312,23 @@ Configuradas con `jest.config.cjs` y ubicadas en `src/games/<juego>/__tests__/<J
 
 ---
 
-## 8. Auditoría rápida de portabilidad
+## 8. Auditoría automática de portabilidad
 
-Ejecuta estos comandos antes de copiar `src/games/<juego>/` a `ArcadeGames/src/games/<juego>/`:
+El proyecto incluye el script `scripts/check-portable.mjs`, integrado antes de cada `npm test`:
 
 ```bash
-# 1. Cero imports prohibidos, cero reloj/RNG real, cero DOM/storage, cero `any`/supresiones
-grep -rnIE 'vendor/|core/internal|src/engine/|Math\.random|Date\.now|localStorage|requestAnimationFrame|document\.|AudioContext|\bany\b|as unknown as|@ts-ignore|@ts-expect-error' src/games/<juego>
+# Valida index.ts, imports prohibidos, RNG/reloj real, APIs DOM, `any`, supresiones TS y colores
+npm run check:portable
 
-# 2. Cero colores literales fuera de *VisualTokens.ts
-grep -rnE '#[0-9a-fA-F]{3,8}|rgba?\(' src/games/<juego>/rendering --exclude='*VisualTokens.ts'
-
-# 3. Tipado estricto, tests y build de producción
+# Validación completa: portabilidad + tipado estricto + tests + build de producción
 npm run lint && npm test && npm run build
 ```
-
----
 
 ## 9. Checklist de traslado a `ArcadeGames`
 
 1. Copiar `src/games/<juego>/` → `ArcadeGames/src/games/<juego>/`.
 2. Comprobar que los aliases `@tiny-aster/core`, `@tiny-aster/gameplay-kit` y `@tiny-aster/renderer-canvas` resuelven al motor del repositorio principal.
-3. Registrar `<Juego>Game` y `register<Juego>Visuals` en el registro de juegos de `ArcadeGames`.
+3. Importar el descriptor único desde `src/games/<juego>` (`asteroidsGameDescriptor`) y registrarlo en `ArcadeGames`.
 4. Adaptar el host del repositorio principal para conectar `TouchInputState`, `IAudioPlayer` (evento `"PlaySFX"`), persistencia de progreso (evento `<juego>:scenario_cleared`) y `CanvasRenderer`.
 5. Revisar `/ENGINE_FEEDBACK.md` y `/ARCADEGAMES_ROADMAP.md` para evaluar si alguno de los módulos puros (`scenarioMath.ts`, `ForceFieldSystem`, `PortalSystem`, `chainExplosion`, `ScenarioObjectiveSystem`) conviene promover directamente a `@tiny-aster/gameplay-kit` o `@tiny-aster/core`.
 6. Ejecutar la suite Jest + `tsc --noEmit` + build y verificar visualmente en navegador.

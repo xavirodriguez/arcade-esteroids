@@ -98,6 +98,10 @@ export class AsteroidsGame extends BaseGame<
     );
     this.playMode = options.playMode ?? 'campaign';
 
+    this.registerResources();
+  }
+
+  private registerResources(): void {
     this.world.setResource('AsteroidsConfig', this.gameConfig);
     this.world.setResource('TouchInputState', this.touchInput);
     this.world.setResource('ScreenConfig', {
@@ -108,13 +112,7 @@ export class AsteroidsGame extends BaseGame<
   }
 
   protected override async onRegisterSystems(): Promise<void> {
-    this.world.setResource('AsteroidsConfig', this.gameConfig);
-    this.world.setResource('TouchInputState', this.touchInput);
-    this.world.setResource('ScreenConfig', {
-      width: this.gameConfig.arena.width,
-      height: this.gameConfig.arena.height,
-      pixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
-    });
+    this.registerResources();
 
     // Input phase
     this.world.addSystem(new AsteroidsInputSystem(), {

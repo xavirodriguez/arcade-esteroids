@@ -6,6 +6,7 @@ Implementación **100% portátil** de Asteroids sobre `@tiny-aster/core`, `@tiny
 
 ```text
 src/games/asteroids/
+├── index.ts                       # Descriptor único de registro (asteroidsGameDescriptor)
 ├── AsteroidsGame.ts               # BaseGame: registro de fases/sistemas, API de escenarios y snapshots
 ├── EntityFactory.ts               # Fábrica de entidades, bitmask de colisiones y seed inicial puro
 ├── scenarioMath.ts                # Matemática física pura (candidata a @tiny-aster/gameplay-kit)

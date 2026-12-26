@@ -22,11 +22,14 @@ import {
   type WorldSnapshot,
 } from '@tiny-aster/core';
 import { CanvasRenderer } from '@tiny-aster/renderer-canvas';
-import { AsteroidsGame } from '../games/asteroids/AsteroidsGame';
-import { registerAsteroidsVisuals } from '../games/asteroids/rendering/AsteroidsCanvasVisuals';
-import type { AsteroidsComponentRegistry, AsteroidsPlayMode } from '../games/asteroids/types/components';
-import type { AsteroidsLevelConfig, ScenarioFamily } from '../games/asteroids/types/config';
-import type { AsteroidsStateSnapshot } from '../games/asteroids/types/state';
+import {
+  asteroidsGameDescriptor,
+  type AsteroidsComponentRegistry,
+  type AsteroidsLevelConfig,
+  type AsteroidsPlayMode,
+  type AsteroidsStateSnapshot,
+  type ScenarioFamily,
+} from '../games/asteroids';
 
 class HostWebAudioPlayer implements IAudioPlayer {
   private ctx: AudioContext | null = null;
@@ -266,7 +269,7 @@ function renderStars(count: number, size = 'h-3 w-3') {
 
 export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const gameRef = useRef<AsteroidsGame | null>(null);
+  const gameRef = useRef<ReturnType<typeof asteroidsGameDescriptor.createGame> | null>(null);
   const audioRef = useRef<HostWebAudioPlayer | null>(null);
   const rendererRef = useRef<CanvasRenderer<AsteroidsComponentRegistry> | null>(null);
   const shellStateRef = useRef<UiShellState>('title');
@@ -312,10 +315,10 @@ export function AsteroidsHost({ seed = 7, muted, onToggleMute }: AsteroidsHostPr
     audioRef.current = audio;
 
     const renderer = new CanvasRenderer<AsteroidsComponentRegistry>();
-    registerAsteroidsVisuals(renderer);
+    asteroidsGameDescriptor.registerVisuals(renderer);
     rendererRef.current = renderer;
 
-    const game = new AsteroidsGame({
+    const game = asteroidsGameDescriptor.createGame({
       seed,
       audio,
       canvas,
